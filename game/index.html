@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>四条烏丸チェイス 試作</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 夜の京都で追われる緊張。メニューは硬派なゲームのポーズ画面。
+   IDEA: 斜めに切った白い札が並ぶ、深い藍のメニュー（ゲームのメニュー画面風）。
+   PICTURE: 一人称の3D街路そのもの。窓明かりの白箱の街に通り名の札が浮かぶ。
+   COLOUR and TYPE: 藍 #0b1a4a・水色 #3ad6ff・朱 #ff3b2f。Dela Gothic One ＋ M PLUS 1p。
+   LAYOUT: 全画面ゲーム。上に時間と目標、左下にスティック、右下に地図。 */
+:root{color-scheme:dark;--ai:#0b1a4a;--sky:#3ad6ff;--shu:#ff3b2f;--paper:#f4f6fb;--ink:#0a1230}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ai);color:var(--paper);font:16px/1.5 "M PLUS 1p",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-start;padding:max(20px,env(safe-area-inset-top)) clamp(16px,6vw,72px) max(24px,env(safe-area-inset-bottom));background:linear-gradient(115deg,rgba(11,26,74,.94) 0 55%,rgba(16,42,107,.78) 55% 100%);overflow-y:auto;z-index:20}
+.screen.on{display:flex}
+.screen>:first-child{margin-top:auto}.screen>:last-child{margin-bottom:auto}
+h1{font:400 clamp(34px,7vw,56px)/1.05 "Dela Gothic One",sans-serif;margin:0 0 6px;transform:skewX(-8deg);text-wrap:balance}
+h1 b{color:var(--sky);font-weight:400}
+.sub{margin:0 0 22px;opacity:.85;max-width:60ch}
+.list{display:grid;gap:12px;max-width:640px}
+.card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 22px;background:var(--paper);color:var(--ink);border:0;font:inherit;text-align:left;cursor:pointer;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);transition:transform .15s,background .15s;min-height:64px}
+.card:hover,.card:focus-visible{transform:translateX(10px);background:var(--sky);outline:none}
+.card .id{font:400 22px "Dela Gothic One";color:var(--ai)}
+.card .g{font-weight:800;font-size:18px}.card .m{font-size:13px;opacity:.75}
+.lv{font:400 13px "Dela Gothic One";padding:4px 10px;color:#fff;transform:skewX(-10deg)}
+.lv.e{background:#1a9a6c}.lv.n{background:#2a5bd7}.lv.h{background:var(--shu)}
+.howto{margin-top:22px;max-width:640px;font-size:14px;opacity:.9;display:grid;gap:4px}
+.credit{margin-top:18px;font-size:13px;opacity:.65;max-width:640px}
+.btn{font:400 18px "Dela Gothic One";padding:14px 28px;border:0;cursor:pointer;background:var(--paper);color:var(--ink);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:52px}
+.btn.alt{background:var(--sky)}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
+#top{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.tag{background:var(--paper);color:var(--ink);padding:6px 16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);font-weight:800}
+#time{font:400 24px "Dela Gothic One";background:var(--ink);color:#fff;min-width:96px;text-align:center}
+#time.low{background:var(--shu)}
+#mute{pointer-events:auto;margin-left:auto;border:0;cursor:pointer;font:800 14px "M PLUS 1p";min-height:40px}
+#info{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 50px);left:12px;font-size:14px;text-shadow:0 1px 3px #000;display:grid;gap:2px}
+#state{font:400 18px "Dela Gothic One";color:var(--shu);text-shadow:0 2px 0 #000}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,20,.85) 100%)}
+#speed{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(180,220,255,.16) 100%)}
+#map{position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));width:132px;height:132px;border:2px solid var(--paper);border-radius:50%;background:rgba(6,12,36,.75)}
+#stick{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(244,246,251,.6);background:rgba(10,18,48,.35);display:none;transform:translate(-50%,-50%)}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(58,214,255,.85)}
+#touchHint{display:none;position:absolute;left:0;right:0;bottom:calc(160px + env(safe-area-inset-bottom));text-align:center;font-size:13px;opacity:.8;text-shadow:0 1px 3px #000}
+#msg{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%) skewX(-8deg);font:400 clamp(26px,6vw,44px) "Dela Gothic One";text-shadow:0 3px 0 var(--ink);z-index:11;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .3s}
+#res h1{color:var(--paper)}#res .big{font:400 clamp(40px,9vw,72px)/1 "Dela Gothic One";transform:skewX(-8deg);margin-bottom:8px}
+#res dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;max-width:420px}#res dt{opacity:.7}#res dd{margin:0;font-weight:800}
+@media(pointer:coarse){#touchHint{display:block}}
+#stam{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom));width:min(46vw,260px);height:14px;background:rgba(10,18,48,.7);border:2px solid var(--paper);transform:skewX(-14deg)}
+#stamFill{height:100%;width:100%;background:var(--sky);transition:background .2s}
+#stam.low #stamFill{background:var(--shu)}
+#stamLbl{position:absolute;left:12px;bottom:calc(38px + env(safe-area-inset-bottom));font:400 13px "Dela Gothic One";text-shadow:0 1px 3px #000}
+#fx{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 104px);left:12px;display:flex;gap:6px;flex-wrap:wrap}
+#fx span{background:var(--sky);color:var(--ink);font:400 13px "Dela Gothic One";padding:3px 10px;transform:skewX(-10deg)}
+#navi{position:absolute;left:50%;top:22%;width:64px;height:64px;margin-left:-32px;display:none;filter:drop-shadow(0 2px 4px #000)}
+.opts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;max-width:640px}
+.tog{font:400 15px "Dela Gothic One";padding:10px 18px;border:0;cursor:pointer;background:rgba(244,246,251,.2);color:var(--paper);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:44px}
+.tog[aria-pressed=true]{background:var(--sky);color:var(--ink)}
+.card.rnd{background:linear-gradient(100deg,#ffe9a8,#f4f6fb)}
+@media(max-width:600px){#map{width:104px;height:104px}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="speed"></div>
+<div id="vig"></div>
+<div id="hud">
+  <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><button class="tag" id="mute">♪ 音あり</button></div>
+  <div id="info"><span id="state"></span><span id="hint"></span></div>
+  <div id="fx"></div>
+  <svg id="navi" viewBox="-32 -32 64 64"><path d="M0-28 L18 14 L0 4 L-18 14Z" fill="#3ad6ff" stroke="#0a1230" stroke-width="3"/></svg>
+  <div id="stamLbl">体力</div><div id="stam"><div id="stamFill"></div></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="touchHint">左半分：スティックで移動　右半分：ドラッグで見回す</div>
+  <canvas id="map" width="264" height="264"></canvas>
+</div>
+<div id="msg"></div>
+
+<section class="screen on" id="menu">
+  <h1>四条烏丸<b>チェイス</b></h1>
+  <p class="sub">仮題・試作 v3。名前だけを頼りに目的地へ走り、増えていく鬼から逃げ切れ。</p>
+  <div class="opts"><span>アイテム</span><button class="tog" id="itemOn" aria-pressed="true">あり</button><button class="tog" id="itemOff" aria-pressed="false">なし</button></div>
+  <div class="list" id="list"><p>街を読み込み中…</p></div>
+  <div class="howto">
+    <span><b>PC</b>：WASD／矢印キーで移動、マウスのドラッグで見回し（画面をクリックするとマウスだけで見回せます。Escで解除）。Shift でダッシュ。</span>
+    <span><b>スマホ</b>：画面の左半分に指を置くとスティックが出て、倒した方向へ走ります。右半分をドラッグで見回し。スティックを端まで倒すとダッシュ。</span>
+    <span><b>ダッシュ</b>：とても速いが体力を使う。体力が尽きると、少し回復するまでダッシュできない。鬼はふつうに走るより少し速いので、ここぞで使う。</span>
+    <span><b>鬼</b>：6秒後に1体目が動き出し、40秒ごとに1体ずつ増える（最大4体）。近づくと足音と画面の赤みで分かり、BGMも速くなる。</span>
+    <span><b>アイテム</b>：光る札に触れると発動。ナビ（目的地の方向が8秒出る）／加速（6秒、ダッシュが速く体力が減らない）／回復（体力満タン）／鬼ストップ（6秒、全部の鬼が止まる）。</span>
+    <span><b>ルール</b>：制限2分30秒。35秒たつと目的地までの直線距離が出る。「ランダム」は毎回ちがうゴールとスタートになる。</span>
+  </div>
+  <p class="credit">地図データ © OpenStreetMap contributors（ODbL）。建物は配置を確かめるための仮の白箱で、実在の建物の形ではありません（あとで PLATEAU のデータに差し替え予定）。音楽はページ内で自動生成しています。</p>
+</section>
+
+<section class="screen" id="res">
+  <div class="big" id="resBig">CLEAR</div>
+  <h1 id="resGoal"></h1>
+  <dl id="resDl"></dl>
+  <div class="row"><button class="btn alt" id="again">もう一度</button><button class="btn" id="back">コース選択へ</button></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const LV = {C10:["e","やさしい"],C02:["n","ふつう"],C08:["n","ふつう"],C07:["h","むずかしい"]};
+const ORDER = ["C10","C02","C08","C07"];
+// 速さ：走る 7.5m/s、全力 9.5m/s。鬼は模擬プレイと同じ比率で速くした
+// 速さ：ふつうに走る 6.0m/s、ダッシュ 11m/s（体力を使う）。追跡中の鬼はふつうより少し速い
+const LIMIT = 150, WAIT = 6, HINT = 35, VRUN = 6.0, VDASH = 11.0, VC = 6.6, VG = 6.0, VH = 5.0;
+const ST_MAX = 100, ST_DRAIN = 20, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4;
+const ITEMS = {navi: ["ナビ", "#3ad6ff"], speed: ["加速", "#ffd23a"], heal: ["回復", "#3aff8a"], stop: ["鬼ストップ", "#ff7ad9"]};
+let D, adj, pos, game = null, scene, cam, ren, oniMeshes = [], goalGroup, signGroup, itemGroup, egrid, ngrid, itemsOn = true;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dist = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
+const heading = (a, b) => Math.atan2(pos[b][1]-pos[a][1], pos[b][0]-pos[a][0]);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+fetch("data.json").then(r => r.json()).then(d => { D = d; init(); }).catch(err => { console.error(err); $("list").innerHTML = "<p>データを読み込めませんでした。ページを開き直してください。</p>"; });
+
+function init() {
+  pos = D.nodes; adj = pos.map(() => []);
+  D.edges.forEach(([a, b, nm, h]) => { const L = Math.hypot(pos[a][0]-pos[b][0], pos[a][1]-pos[b][1]); adj[a].push({to:b, L, nm, h}); adj[b].push({to:a, L, nm, h}); });
+  // 歩ける範囲（道の帯）と最寄りの交差点を引くための格子
+  egrid = new Map(); ngrid = new Map(); const C = 20, key = (x, y) => Math.floor(x / C) + "," + Math.floor(y / C);
+  D.edges.forEach(([a, b, nm, h], i) => { const L = dist(pos[a], pos[b]); for (let k = 0; k <= Math.ceil(L / 8); k++) { const f = Math.min(1, k * 8 / L), x = pos[a][0] + (pos[b][0]-pos[a][0]) * f, y = pos[a][1] + (pos[b][1]-pos[a][1]) * f, kk = key(x, y); if (!egrid.has(kk)) egrid.set(kk, new Set()); egrid.get(kk).add(i); } });
+  pos.forEach(([x, y], i) => { const kk = key(x, y); if (!ngrid.has(kk)) ngrid.set(kk, []); ngrid.get(kk).push(i); });
+  const cs = ORDER.map(id => D.courses.find(c => c.id === id)).filter(Boolean);
+  $("list").innerHTML = `<button class="card rnd" data-id="RND"><span class="id">??</span><span><span class="g">ランダム</span><br><span class="m">毎回ちがうゴールへ（19か所から）</span></span><span class="lv n">運しだい</span></button>` + cs.map(c => `<button class="card" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span><span><span class="g">${esc(c.goal)}へ行け</span><br><span class="m">最短 約${esc(c.L0)}m</span></span><span class="lv ${LV[c.id][0]}">${LV[c.id][1]}</span></button>`).join("");
+  $("list").querySelectorAll(".card").forEach(b => b.onclick = () => start(b.dataset.id));
+  const setItems = on => { itemsOn = on; $("itemOn").setAttribute("aria-pressed", on); $("itemOff").setAttribute("aria-pressed", !on); };
+  $("itemOn").onclick = () => setItems(true); $("itemOff").onclick = () => setItems(false);
+  buildWorld();
+}
+function near(x, y, grid, r) { const C = 20, out = []; const gx = Math.floor(x / C), gy = Math.floor(y / C); for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) { const v = grid.get(i + "," + j); if (v) for (const k of v) out.push(k); } return out; }
+// 道の帯の中にいるか（いれば一番近い道の番号を返す）
+function onRoad(x, y) {
+  let best = -1, bd = 1e9;
+  for (const i of new Set(near(x, y, egrid, 1))) { const [a, b, nm, h] = D.edges[i], A = pos[a], B = pos[b];
+    const dx = B[0]-A[0], dy = B[1]-A[1], t = Math.max(0, Math.min(1, ((x-A[0]) * dx + (y-A[1]) * dy) / (dx*dx + dy*dy || 1)));
+    const d = Math.hypot(x - A[0] - dx * t, y - A[1] - dy * t) - (h === 1 ? 1.6 : h + 0.8); if (d < bd) { bd = d; best = i; } }
+  return bd <= 0 ? best : -1;
+}
+function nearestNode(x, y) { let best = 0, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (bd < 1e9) break; } return best; }
+
+function windowTex() {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#c9ced9"; g.fillRect(0, 0, 128, 256);
+  for (let r = 0; r < 8; r++) for (let k = 0; k < 4; k++) { const lit = Math.random() < 0.35; g.fillStyle = lit ? (Math.random() < 0.5 ? "#ffd98a" : "#fff1c4") : "#3a4258"; g.fillRect(10 + k * 29, 14 + r * 30, 18, 18); }
+  const t = new THREE.CanvasTexture(c); return t;
+}
+
+function buildWorld() {
+  ren = new THREE.WebGLRenderer({antialias: true});
+  ren.setPixelRatio(Math.min(devicePixelRatio, 1.5)); $("view").appendChild(ren.domElement);
+  scene = new THREE.Scene(); const sky = 0x141b38;
+  scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 30, 190);
+  cam = new THREE.PerspectiveCamera(72, 1, 0.3, 400);
+  scene.add(new THREE.HemisphereLight(0x8fa6ff, 0x1a1a24, 0.85));
+  const moon = new THREE.DirectionalLight(0xbfd0ff, 0.45); moon.position.set(-80, 120, 40); scene.add(moon);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({color: 0x23273a}));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const vs = [], cols = [], cr = new THREE.Color(0x474d61), cf = new THREE.Color(0x5d5b4f);
+  D.edges.forEach(([a, b, nm, h]) => {
+    const [x1, y1] = pos[a], [x2, y2] = pos[b]; const L = Math.hypot(x2-x1, y2-y1) || 1;
+    const ux = (x2-x1)/L, uy = (y2-y1)/L, hw = h === 1 ? 1.6 : h + 0.8, nx = -uy*hw, ny = ux*hw;
+    const ax = x1-ux*hw, ay = y1-uy*hw, bx = x2+ux*hw, by = y2+uy*hw;
+    const q = [[ax+nx, ay+ny], [ax-nx, ay-ny], [bx-nx, by-ny], [bx+nx, by+ny]];
+    for (const k of [0,1,2, 0,2,3]) { vs.push(q[k][0], h === 1 ? 0.03 : 0.02, -q[k][1]); const c = h === 1 ? cf : cr; cols.push(c.r, c.g, c.b); }
+  });
+  const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.Float32BufferAttribute(vs, 3)); rg.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); rg.computeVertexNormals();
+  scene.add(new THREE.Mesh(rg, new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide})));
+  // 仮の建物：窓明かりつきの白箱を一括描画
+  const tex = windowTex();
+  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({color: 0xffffff, map: tex, emissive: 0x1a1608, emissiveMap: tex}), D.blds.length);
+  const m = new THREE.Matrix4(), qn = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  D.blds.forEach(([x, y, w, d, ht, ang], i) => {
+    e.set(0, ang, 0); qn.setFromEuler(e); m.compose(new THREE.Vector3(x, ht/2, -y), qn, new THREE.Vector3(w, ht, d)); bm.setMatrixAt(i, m);
+    const t = 0.78 + ((i * 37) % 17) / 80; col.setRGB(t, t, t + 0.03); bm.setColorAt(i, col);
+  });
+  scene.add(bm);
+  // 街灯：大きい通り沿いに灯りの玉
+  const lamps = []; D.edges.forEach(([a, b, nm, h]) => { if (h < 6) return; const L = dist(pos[a], pos[b]); for (let s = 0; s < L; s += 28) { const f = s / L; lamps.push([pos[a][0] + (pos[b][0]-pos[a][0]) * f, pos[a][1] + (pos[b][1]-pos[a][1]) * f, h]); } });
+  const lm = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({color: 0xfff0c0}), lamps.length);
+  lamps.forEach(([x, y, h], i) => { m.makeTranslation(x + h * 0.7, 5.5, -y); lm.setMatrixAt(i, m); }); scene.add(lm);
+  // 鬼（最大4体ぶんを用意して出し入れする）
+  for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
+  goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
+  addEventListener("resize", resize); resize();
+}
+function makeOni() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.65, 2.4, 10), new THREE.MeshLambertMaterial({color: 0x5a0a0a, emissive: 0x8a0000}));
+  body.position.y = 1.2; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 10), new THREE.MeshLambertMaterial({color: 0x6a0a0a, emissive: 0xa00000}));
+  head.position.y = 2.75; g.add(head);
+  for (const s of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.55, 6), new THREE.MeshBasicMaterial({color: 0xfff4d8})); horn.position.set(s * 0.26, 3.28, 0); horn.rotation.z = -s * 0.35; g.add(horn);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({color: 0xffee30})); eye.position.set(s * 0.17, 2.8, 0.4); g.add(eye); }
+  // 遠くからでも見える赤い光輪
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,60,30,.9)"); gr.addColorStop(1, "rgba(255,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthWrite: false, transparent: true})); halo.scale.set(4.5, 4.5, 1); halo.position.y = 2.2; g.add(halo);
+  const glow = new THREE.PointLight(0xff2a10, 2, 22); glow.position.y = 2.6; g.add(glow);
+  return g;
+}
+// 道の上の最短距離（重みつき）
+function dijkstra(src, cutoff) {
+  const n = pos.length, d = new Float64Array(n).fill(Infinity), heap = [[0, src]]; d[src] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) { const [du, u] = pop(); if (du > d[u] || du > (cutoff || Infinity)) continue; for (const e of adj[u]) { const nd = du + e.L; if (nd < d[e.to]) { d[e.to] = nd; push([nd, e.to]); } } }
+  return d;
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// ランダムなコースを、確定コースと同じ考え方で作る（400〜800m、看板は分岐点に、答えになる名前は除外）
+function randomCourse() {
+  for (let tries = 0; tries < 20; tries++) {
+    const [goal, gx, gy, gn] = D.rgoals[(Math.random() * D.rgoals.length) | 0];
+    const dG = dijkstra(gn), cand = [];
+    for (let i = 0; i < pos.length; i++) if (dG[i] >= 400 && dG[i] <= 800 && adj[i].length >= 3) cand.push(i);
+    if (!cand.length) continue;
+    const st = cand[(Math.random() * cand.length) | 0], dS = dijkstra(st), L0 = dG[st];
+    const behind = []; for (let i = 0; i < pos.length; i++) if (dS[i] >= 80 && dS[i] <= 140 && ((pos[i][0]-pos[st][0]) * (gx-pos[st][0]) + (pos[i][1]-pos[st][1]) * (gy-pos[st][1])) < 0) behind.push(i);
+    if (!behind.length) continue;
+    const core = goal.replace(/[（(].*/, ""), toks = [core, core.slice(0, 2), ...core.split(/[・ 　]/).filter(t => t.length >= 2)];
+    if (core.includes("頂法寺") || goal.includes("六角")) toks.push("六角");
+    if (core.includes("佛光寺")) toks.push("仏光寺");
+    const bad = t => toks.some(k => k && t.includes(k));
+    const corr = []; for (let i = 0; i < pos.length; i++) if (adj[i].length >= 3 && dS[i] + dG[i] <= 1.4 * L0) corr.push(i);
+    const picked = [], signs = [];
+    for (const n of shuffle(corr)) {
+      if (picked.some(m => dist(pos[n], pos[m]) < 45) || dist(pos[n], [gx, gy]) < 80) continue;
+      picked.push(n);
+      const st2 = [...new Set(adj[n].map(e => D.names[e.nm]).filter(t => t && !bad(t)))].sort();
+      let best = null, bd = 35; for (const [nm, x, y] of D.pois) { const d = dist([x, y], pos[n]); if (d < bd && !bad(nm)) { bd = d; best = nm; } }
+      const lines = []; if (st2.length) lines.push(st2.slice(0, 2).join("・")); if (best) lines.push(best);
+      if (lines.length) signs.push({n, t: lines});
+      if (picked.length >= 14) break;
+    }
+    return {id: "RND", goal, gx, gy, gn, start: st, oni: behind[(Math.random() * behind.length) | 0], L0: Math.round(L0), signs, dS, dG};
+  }
+  return null;
+}
+function resize() { if (!ren) return; ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+
+function plate(lines, bg, fg, w) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 64 + lines.length * 72;
+  const g = c.getContext("2d"); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(10, 10, c.width - 20, c.height - 20);
+  g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
+  lines.forEach((t, i) => { g.font = `${i ? 500 : 800} ${i ? 44 : 54}px "M PLUS 1p", sans-serif`; g.fillText(t, 256, 66 + i * 72, 480); });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), fog: true}));
+  s.scale.set(w, w * c.height / c.width, 1); return s;
+}
+
+// ---- 音：BGM（自動生成）と足音 ----
+const AU = {ctx: null, on: true, master: null, step: 0, next: 0, timer: 0, tension: 0};
+function audioStart() {
+  if (!AU.ctx) { try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); AU.master = AU.ctx.createGain(); AU.master.gain.value = 0.5; AU.master.connect(AU.ctx.destination); } catch (_) { AU.ctx = null; return; } }
+  if (AU.ctx.state === "suspended") AU.ctx.resume().catch(() => {});
+  if (!AU.timer) { AU.next = AU.ctx.currentTime + 0.1; AU.timer = setInterval(sched, 25); }
+}
+function tone(f, t, dur, type, vol, cut) {
+  const o = AU.ctx.createOscillator(), g = AU.ctx.createGain(), lp = AU.ctx.createBiquadFilter();
+  o.type = type; o.frequency.setValueAtTime(f, t); lp.type = "lowpass"; lp.frequency.value = cut;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(lp).connect(g).connect(AU.master); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(t, dur, vol, hp) {
+  const n = AU.ctx.createBufferSource(), b = AU.ctx.createBuffer(1, Math.ceil(AU.ctx.sampleRate * dur), AU.ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const f = AU.ctx.createBiquadFilter(), g = AU.ctx.createGain(); f.type = "highpass"; f.frequency.value = hp; n.buffer = b;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); n.connect(f).connect(g).connect(AU.master); n.start(t);
+}
+// 短調の刻み。緊張度（鬼の近さ・追跡）でテンポと音数が上がる
+const BASS = [45, 45, 52, 45, 48, 45, 52, 50], ARP = [69, 72, 76, 72, 71, 74, 77, 74];
+const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+function sched() {
+  if (!AU.ctx || !AU.on || !game || game.done) return;
+  const tn = AU.tension, spb = 60 / (104 + tn * 56) / 2;
+  while (AU.next < AU.ctx.currentTime + 0.12) {
+    const t = AU.next, s = AU.step % 16;
+    if (s % 2 === 0) tone(mtof(BASS[(s / 2) | 0] - 12), t, spb * 1.8, "sawtooth", 0.16, 380 + tn * 900);
+    if (s % 4 === 0) tone(58, t, 0.22, "sine", 0.35, 200);
+    if (s % 2 === 1 || tn > 0.5) noise(t, 0.04, 0.05 + tn * 0.05, 6000);
+    if (tn > 0.25 && s % 2 === 0) tone(mtof(ARP[(AU.step / 2 | 0) % 8]), t, spb * 1.6, "square", 0.035 + tn * 0.04, 2400);
+    if (tn > 0.7 && s === 0) tone(mtof(81), t, spb * 14, "triangle", 0.05, 3000);
+    AU.next += spb; AU.step++;
+  }
+}
+function thump(vol, f) { if (!AU.ctx || !AU.on) return; try { const t = AU.ctx.currentTime; tone(f || 70, t, 0.18, "sine", vol, 400); } catch (_) {} }
+
+function start(id) {
+  const c = id === "RND" ? randomCourse() : D.courses.find(k => k.id === id); if (!c) return;
+  audioStart();
+  while (itemGroup.children.length) itemGroup.remove(itemGroup.children[0]);
+  while (goalGroup.children.length) goalGroup.remove(goalGroup.children[0]);
+  while (signGroup.children.length) signGroup.remove(signGroup.children[0]);
+  const gb = new THREE.Mesh(new THREE.BoxGeometry(16, 11, 14), new THREE.MeshLambertMaterial({color: 0xc8432f, emissive: 0x3a0c00}));
+  gb.position.set(c.gx, 5.5, -c.gy); goalGroup.add(gb);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(13, 5, 4), new THREE.MeshLambertMaterial({color: 0x2a2a2a})); roof.rotation.y = Math.PI / 4; roof.position.set(c.gx, 13.5, -c.gy); goalGroup.add(roof);
+  const gl = new THREE.PointLight(0xffb070, 1.4, 45); gl.position.set(c.gx, 8, -c.gy); goalGroup.add(gl);
+  const gp = plate([c.goal], "#fff6e8", "#7a1a0c", 12); gp.position.set(c.gx, 19, -c.gy); goalGroup.add(gp);
+  c.signs.forEach(s => { const [x, y] = pos[s.n]; const p = plate(s.t, "#0b1a4a", "#f4f6fb", 4.2); p.position.set(x + 4.5, 6.2, -y - 4.5); signGroup.add(p); });
+  const s0 = c.start, o = pos[c.oni];
+  const nb = adj[s0].slice().sort((p, q) => (adj[q.to].length > 1) - (adj[p.to].length > 1) || dist(pos[q.to], o) - dist(pos[p.to], o))[0];
+  // アイテム：ゴールへ向かう道の周りに6個
+  const items = [];
+  if (itemsOn) {
+    const dS = c.dS || dijkstra(s0), dG = c.dG || dijkstra(c.gn), cand = [];
+    for (let i = 0; i < pos.length; i++) if (dS[i] + dG[i] <= 1.6 * c.L0 && dS[i] > 40 && dist(pos[i], [c.gx, c.gy]) > 60) cand.push(i);
+    const kinds = shuffle(["navi", "speed", "heal", "stop", "heal", "navi"]);
+    for (const n of shuffle(cand)) { if (items.length >= kinds.length) break; if (items.some(it => dist([it.x, it.y], pos[n]) < 70)) continue;
+      const k = kinds[items.length], [label, col] = ITEMS[k];
+      const mesh = new THREE.Group();
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({color: col})); mesh.add(gem);
+      const tag = plate([label], col, "#0a1230", 2.4); tag.position.y = 1.4; mesh.add(tag);
+      mesh.position.set(pos[n][0], 1.4, -pos[n][1]); itemGroup.add(mesh);
+      items.push({k, x: pos[n][0], y: pos[n][1], mesh, got: false}); }
+  }
+  oniMeshes.forEach(m => m.visible = false);
+  const mkOni = (node, last) => ({a: node, b: null, prog: 0, mode: "go", last, retarget: 0, lostT: 0});
+  game = {c, t: 0, done: false, dist: 0, x: pos[s0][0], y: pos[s0][1], yaw: heading(s0, nb.to), pitch: 0, v: 0,
+    onis: [mkOni(c.oni, s0)], mkOni, nextOni: WAIT + ONI_EVERY, items, got: 0, fx: {}, st: ST_MAX, stLock: false, stIdle: 0,
+    seen: 0, lastStep: 0, myStep: 0, road: -1};
+  $("goalTag").textContent = `${c.goal}へ行け`;
+  $("menu").classList.remove("on"); $("res").classList.remove("on"); $("hud").style.display = "block";
+  flash(`${c.goal}へ行け`, 2200); last = performance.now();
+}
+
+// ---- 鬼：道を走る。見つけたら追い、見失ったら最後に見た地点へ、その後はおおよその位置を嗅ぎつけて寄ってくる ----
+const edgeOf = (a, b) => adj[a].find(e => e.to === b);
+function where(m) { if (m.free) return m.free; if (m.b == null) return pos[m.a]; const e = edgeOf(m.a, m.b), f = Math.min(1, m.prog / e.L); return [pos[m.a][0] + (pos[m.b][0]-pos[m.a][0]) * f, pos[m.a][1] + (pos[m.b][1]-pos[m.a][1]) * f]; }
+function astar(s, t) {
+  if (s === t) return [s];
+  const gS = new Map([[s, 0]]), from = new Map(), open = [[dist(pos[s], pos[t]), s]], done = new Set();
+  while (open.length) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+    const [, u] = open.splice(bi, 1)[0]; if (u === t) break; if (done.has(u)) continue; done.add(u);
+    for (const e of adj[u]) { const ng = gS.get(u) + e.L; if (ng < (gS.get(e.to) ?? Infinity)) { gS.set(e.to, ng); from.set(e.to, u); open.push([ng + dist(pos[e.to], pos[t]), e.to]); } }
+  }
+  const path = [t]; let k = t; while (from.has(k)) { k = from.get(k); path.push(k); } return path.reverse();
+}
+function oniChoose(o, u) {
+  const g = game; let tgt;
+  if (o.mode === "chase") tgt = nearestNode(g.x, g.y);
+  else if (o.mode === "go" && u !== o.last) tgt = o.last;
+  else { o.mode = "hunt"; if (!o.hunt || g.t > o.retarget) { const r = 70 * Math.random(), a = Math.random() * 6.28; o.hunt = nearestNode(g.x + r * Math.cos(a), g.y + r * Math.sin(a)); o.retarget = g.t + 5; } tgt = o.hunt; }
+  if (tgt === u) { o.hunt = null; return adj[u][(Math.random() * adj[u].length) | 0].to; }
+  const p = astar(u, tgt); return p.length > 1 ? p[1] : adj[u][0].to;
+}
+function moveOni(m, v, dt) {
+  let rem = v * dt;
+  while (rem > 0) { if (m.b == null) m.b = oniChoose(m, m.a); const L = edgeOf(m.a, m.b).L; if (m.prog + rem < L) { m.prog += rem; return; } rem -= L - m.prog; m.a = m.b; m.b = null; m.prog = 0; }
+}
+
+// ---- 入力 ----
+const keys = new Set(); let stick = null, lookTouch = null, mdrag = null;
+addEventListener("keydown", e => { keys.add(e.code); if (game && !game.done && e.code.startsWith("Arrow")) e.preventDefault(); });
+addEventListener("keyup", e => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());
+function inputVec() {
+  let f = 0, s = 0, dash = false;
+  if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1; if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
+  if (keys.has("KeyD")) s += 1; if (keys.has("KeyA")) s -= 1;
+  if (keys.has("ShiftLeft") || keys.has("ShiftRight")) dash = true;
+  if (stick) { f = -stick.dy; s = stick.dx; dash = Math.hypot(stick.dx, stick.dy) > 0.92; }
+  return {f, s, dash};
+}
+const view = $("view");
+view.addEventListener("pointerdown", e => {
+  if (!game || game.done) return;
+  if (e.pointerType === "mouse") { mdrag = {x: e.clientX, y: e.clientY}; if (view.requestPointerLock) { try { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} } return; }
+  if (e.clientX < innerWidth / 2 && !stick) { stick = {id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0}; const st = $("stick"); st.style.display = "block"; st.style.left = e.clientX + "px"; st.style.top = e.clientY + "px"; $("touchHint").style.display = "none"; }
+  else if (!lookTouch) lookTouch = {id: e.pointerId, x: e.clientX, y: e.clientY};
+});
+addEventListener("pointermove", e => {
+  if (!game) return;
+  if (e.pointerType === "mouse") { if (document.pointerLockElement === view) look(e.movementX, e.movementY); else if (mdrag && e.buttons) { look(e.clientX - mdrag.x, e.clientY - mdrag.y); mdrag = {x: e.clientX, y: e.clientY}; } return; }
+  if (stick && e.pointerId === stick.id) { let dx = (e.clientX - stick.x0) / 50, dy = (e.clientY - stick.y0) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } stick.dx = dx; stick.dy = dy; $("knob").style.transform = `translate(${dx * 34}px,${dy * 34}px)`; }
+  else if (lookTouch && e.pointerId === lookTouch.id) { look((e.clientX - lookTouch.x) * 1.4, (e.clientY - lookTouch.y) * 1.4); lookTouch.x = e.clientX; lookTouch.y = e.clientY; }
+});
+const release = e => { if (stick && e.pointerId === stick.id) { stick = null; $("stick").style.display = "none"; $("knob").style.transform = ""; } if (lookTouch && e.pointerId === lookTouch.id) lookTouch = null; if (e.pointerType === "mouse") mdrag = null; };
+addEventListener("pointerup", release); addEventListener("pointercancel", release);
+function look(dx, dy) { if (!game || game.done) return; game.yaw -= dx * 0.0035; game.pitch = Math.max(-0.6, Math.min(0.5, game.pitch - dy * 0.0025)); }
+
+// ---- 1コマの更新 ----
+function step(dt) {
+  const g = game; if (!g || g.done) return;
+  g.t += dt;
+  for (const k in g.fx) if (g.fx[k] <= g.t) delete g.fx[k];
+  const {f, s, dash: wantDash} = inputVec(); const mag = Math.min(1, Math.hypot(f, s));
+  // 体力：ダッシュ中は減り、やめると少しして回復。尽きたら25%まで回復するまでダッシュ不可
+  const boosted = !!g.fx.speed, moving = mag > 0.05;
+  const dash = wantDash && moving && !g.stLock && (g.st > 0 || boosted);
+  if (dash && !boosted) { g.st -= ST_DRAIN * dt; g.stIdle = 0; if (g.st <= 0) { g.st = 0; g.stLock = true; flash("息切れ…", 900); } }
+  else { g.stIdle += dt; if (g.stIdle > 0.7) g.st = Math.min(ST_MAX, g.st + ST_REGEN * dt); }
+  if (g.stLock && g.st >= ST_MAX * 0.25) g.stLock = false;
+  const target = moving ? (dash ? VDASH * (boosted ? 1.3 : 1) : VRUN) * mag : 0;
+  g.v += (target - g.v) * Math.min(1, dt * 6); g.dashing = dash;
+  if (g.v > 0.1 && moving) {
+    const dir = g.yaw + Math.atan2(-s, f), dx = Math.cos(dir) * g.v * dt, dy = Math.sin(dir) * g.v * dt;
+    const ox = g.x, oy = g.y; let r;
+    if ((r = onRoad(g.x + dx, g.y + dy)) >= 0) { g.x += dx; g.y += dy; }
+    else if (g.road >= 0) { // 壁に当たったら、いまいる道の向きに沿って滑らせる
+      const [a, b] = D.edges[g.road], ex = pos[b][0]-pos[a][0], ey = pos[b][1]-pos[a][1], el = Math.hypot(ex, ey) || 1, dot = (dx * ex + dy * ey) / el;
+      const sx = ex / el * dot, sy = ey / el * dot;
+      if ((r = onRoad(g.x + sx, g.y + sy)) >= 0) { g.x += sx; g.y += sy; }
+      else if ((r = onRoad(g.x + dx, g.y)) >= 0) g.x += dx;
+      else if ((r = onRoad(g.x, g.y + dy)) >= 0) g.y += dy;
+    }
+    if (r >= 0) g.road = r; g.dist += Math.hypot(g.x - ox, g.y - oy);
+    if (g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }
+  }
+  const pp = [g.x, g.y];
+  if (dist(pp, [g.c.gx, g.c.gy]) < 22 || dist(pp, pos[g.c.gn]) < 15) return end("clear");
+  // アイテムを拾う
+  for (const it of g.items) if (!it.got && dist(pp, [it.x, it.y]) < 3.5) {
+    it.got = true; it.mesh.visible = false; g.got++;
+    if (it.k === "heal") { g.st = ST_MAX; g.stLock = false; } else g.fx[it.k] = g.t + (it.k === "navi" ? 8 : 6);
+    flash(ITEMS[it.k][0] + "！", 1000);
+    if (AU.ctx && AU.on) { const t = AU.ctx.currentTime; [76, 83, 88].forEach((n, i) => tone(mtof(n), t + i * 0.07, 0.25, "square", 0.08, 4000)); }
+  }
+  // 鬼が増える
+  if (g.t >= g.nextOni && g.onis.length < ONI_MAX) {
+    g.nextOni += ONI_EVERY;
+    const far = []; for (let i = 0; i < pos.length; i++) { const d = dist(pos[i], pp); if (d > 150 && d < 260) far.push(i); }
+    if (far.length) { g.onis.push(g.mkOni(far[(Math.random() * far.length) | 0], nearestNode(g.x, g.y))); flash(`鬼が増えた（${g.onis.length}体）`, 1400); }
+  }
+  let dmin = 1e9, chased = false;
+  const sn = g.road >= 0 ? D.edges[g.road][2] : 0;
+  for (const o of g.onis) {
+    if (g.t > WAIT && !g.fx.stop) {
+      const op = where(o), d = dist(pp, op), on = o.b != null ? edgeOf(o.a, o.b).nm : 0;
+      const sees = d < 30 || (d < 140 && sn && sn === on);
+      if (sees) { if (o.mode !== "chase") { g.seen++; flash("見つかった！", 1100); } o.mode = "chase"; o.last = nearestNode(g.x, g.y); o.lostT = 0; }
+      else if (o.mode === "chase") { o.lostT += dt; if (o.lostT > 1.5) { o.mode = "go"; flash("鬼をまいた", 1000); } }
+      if (o.mode === "chase" && d < 18) { // 間近では道の線を離れてまっすぐ迫る
+        if (!o.free) o.free = where(o).slice();
+        const fx = pp[0] - o.free[0], fy = pp[1] - o.free[1], fl = Math.hypot(fx, fy) || 1;
+        o.free[0] += fx / fl * VC * dt; o.free[1] += fy / fl * VC * dt;
+      } else {
+        if (o.free) { o.a = nearestNode(o.free[0], o.free[1]); o.b = null; o.prog = 0; o.free = null; }
+        moveOni(o, {chase: VC, go: VG, hunt: VH}[o.mode] || VH, dt);
+      }
+    }
+    const d = dist(pp, where(o)); dmin = Math.min(dmin, d); if (o.mode === "chase" && !g.fx.stop) chased = true;
+  }
+  if (g.t <= WAIT && g.t > WAIT - 3 && g.t - dt <= WAIT - 3) flash("鬼が動き出す", 1400);
+  if (dmin < 2.2) return end("caught");
+  if (g.t >= LIMIT) return end("timeout");
+  const k = dmin < 55 ? Math.pow(1 - dmin / 55, 1.2) : 0;
+  $("vig").style.opacity = (k * 0.9).toFixed(3);
+  AU.tension += ((chased ? 0.8 : 0) + k * 0.6 + (g.onis.length - 1) * 0.08 - AU.tension) * Math.min(1, dt * 1.5);
+  AU.tension = Math.max(0, Math.min(1, AU.tension));
+  if (k > 0) { const iv = 0.85 - k * 0.6; if (g.t - g.lastStep > iv) { g.lastStep = g.t; thump(0.12 + k * 0.6, 60); } }
+  $("state").textContent = g.fx.stop ? "鬼が止まっている" : chased ? "追われている！" : k > 0 ? "近くに気配…" : "";
+}
+
+function end(kind) {
+  const g = game; g.done = true; $("vig").style.opacity = 0; $("speed").style.opacity = 0; AU.tension = 0;
+  if (document.pointerLockElement) try { document.exitPointerLock(); } catch (_) {}
+  const big = {clear: "CLEAR", caught: "捕まった", timeout: "時間切れ"}[kind];
+  $("resBig").textContent = big; $("resBig").style.color = kind === "clear" ? "var(--sky)" : "var(--shu)";
+  $("resGoal").textContent = `${g.c.id === "RND" ? "ランダム" : g.c.id}　${g.c.goal}`;
+  const mm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const rows = [["結果", big], ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`], ["拾ったアイテム", itemsOn ? `${g.got}個` : "なし（オフ）"]];
+  $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
+  if (AU.ctx && AU.on) { const t = AU.ctx.currentTime; (kind === "clear" ? [72, 76, 79, 84] : [57, 53, 50, 45]).forEach((n, i) => tone(mtof(n), t + i * 0.12, 0.5, "triangle", 0.15, 3000)); }
+  setTimeout(() => { $("hud").style.display = "none"; $("res").classList.add("on"); }, kind === "clear" ? 600 : 900);
+  flash(big, 1200);
+}
+
+let flashT = 0;
+function flash(t, ms) { const m = $("msg"); m.textContent = t; m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, ms); }
+
+function hud() {
+  const g = game; if (!g) return;
+  const left = Math.max(0, LIMIT - g.t), tm = $("time");
+  tm.textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`; tm.classList.toggle("low", left < 30);
+  const pp = [g.x, g.y];
+  $("hint").textContent = g.t < WAIT ? `鬼が動くまで ${Math.ceil(WAIT - g.t)}秒` : g.t >= HINT ? `目的地まで直線 約${Math.round(dist(pp, [g.c.gx, g.c.gy]) / 10) * 10}m` : `直線距離の表示まで ${Math.ceil(HINT - g.t)}秒`;
+  $("stamFill").style.width = (g.st / ST_MAX * 100).toFixed(1) + "%"; $("stam").classList.toggle("low", g.stLock || g.st < 25);
+  $("stamLbl").textContent = g.fx.speed ? "体力（加速中・減らない）" : g.stLock ? "体力（息切れ）" : "体力";
+  $("fx").innerHTML = Object.entries(g.fx).map(([k, t]) => `<span>${esc(ITEMS[k][0])} ${Math.ceil(t - g.t)}</span>`).join("");
+  const nv = $("navi");
+  if (g.fx.navi) { const ang = Math.atan2(g.c.gy - g.y, g.c.gx - g.x) - g.yaw; nv.style.display = "block"; nv.style.transform = `rotate(${(-ang).toFixed(3)}rad)`; } else nv.style.display = "none";
+  const cv = $("map"), x = cv.getContext("2d"), R = cv.width / 2, sc = R / 150;
+  x.clearRect(0, 0, cv.width, cv.height); x.save(); x.beginPath(); x.arc(R, R, R - 2, 0, 7); x.clip();
+  x.strokeStyle = "rgba(220,228,255,.55)"; x.lineWidth = 3; x.beginPath();
+  for (const [a, b] of D.edges) { const A = pos[a], B = pos[b]; if (dist(A, pp) > 220 && dist(B, pp) > 220) continue;
+    x.moveTo(R + (A[0]-pp[0]) * sc, R - (A[1]-pp[1]) * sc); x.lineTo(R + (B[0]-pp[0]) * sc, R - (B[1]-pp[1]) * sc); }
+  x.stroke();
+  if (g.fx.navi) { const gx = R + (g.c.gx - pp[0]) * sc, gy = R - (g.c.gy - pp[1]) * sc, l = Math.hypot(gx - R, gy - R), lim = R - 14, f = l > lim ? lim / l : 1;
+    x.fillStyle = "#ffd23a"; x.beginPath(); x.arc(R + (gx - R) * f, R + (gy - R) * f, 9, 0, 7); x.fill(); }
+  x.translate(R, R); x.rotate(-g.yaw + Math.PI / 2); x.fillStyle = "#3ad6ff";
+  x.beginPath(); x.moveTo(0, -14); x.lineTo(9, 10); x.lineTo(0, 5); x.lineTo(-9, 10); x.closePath(); x.fill(); x.restore();
+  x.fillStyle = "#f4f6fb"; x.font = "800 22px sans-serif"; x.textAlign = "center"; x.fillText("N", R, 26);
+}
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!ren) return;
+  if (game) {
+    step(dt);
+    const g = game, sp = Math.min(1.2, g.v / VDASH);
+    if (!stick && (keys.has("ArrowLeft") || keys.has("ArrowRight"))) g.yaw += (keys.has("ArrowLeft") ? 1 : -1) * 2.4 * dt;
+    const bob = Math.sin(g.t * 13) * 0.09 * sp;
+    cam.fov += ((72 + sp * 14) - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix();
+    $("speed").style.opacity = Math.max(0, sp - 0.6) * 2.2;
+    cam.position.set(g.x, 1.6 + bob, -g.y);
+    cam.lookAt(g.x + Math.cos(g.yaw) * Math.cos(g.pitch), 1.6 + bob + Math.sin(g.pitch), -(g.y + Math.sin(g.yaw) * Math.cos(g.pitch)));
+    oniMeshes.forEach((m, i) => { const o = g.onis[i]; m.visible = !!o; if (!o) return;
+      const op = where(o), oy = o.free ? Math.atan2(g.y - op[1], g.x - op[0]) : o.b != null ? heading(o.a, o.b) : 0;
+      m.position.set(op[0], g.fx.stop ? 0 : Math.abs(Math.sin(g.t * 9 + i)) * 0.18, -op[1]); m.rotation.y = oy - Math.PI / 2; });
+    for (const it of g.items) if (!it.got) { it.mesh.rotation.y = g.t * 2; it.mesh.position.y = 1.4 + Math.sin(g.t * 3) * 0.2; }
+    for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
+    hud();
+  } else { const t = now / 9000; cam.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); cam.lookAt(0, 0, 0); }
+  ren.render(scene, cam);
+}
+requestAnimationFrame(frame);
+
+$("mute").onclick = () => { AU.on = !AU.on; $("mute").textContent = AU.on ? "♪ 音あり" : "♪ 音なし"; if (AU.on) audioStart(); };
+$("again").onclick = () => start(game.c.id);
+$("back").onclick = () => { $("res").classList.remove("on"); $("menu").classList.add("on"); game = null; };
+}
+</script>
+</body>
+</html>

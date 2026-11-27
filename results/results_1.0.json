@@ -1,0 +1,252 @@
+[
+ {
+  "id": "C01",
+  "goal": "京都大神宮",
+  "L0": 749,
+  "Lalt": 865,
+  "decisions": 17,
+  "equal_ratio": 0.17,
+  "clear": 0.16,
+  "caught": 0.54,
+  "timeout": 0.3,
+  "close_call": 0.0,
+  "chased": 0.65,
+  "escaped": 0.14,
+  "clear_time": 211,
+  "clear_by_route": {
+   "近道寄り": 0.53,
+   "迂回寄り": 0.0
+  },
+  "route_counts": {
+   "近道寄り": 92,
+   "迂回寄り": 208
+  },
+  "influence": 0.53,
+  "score": 0.494
+ },
+ {
+  "id": "C02",
+  "goal": "京都市学校歴史博物館",
+  "L0": 548,
+  "Lalt": 659,
+  "decisions": 11,
+  "equal_ratio": 0.12,
+  "clear": 0.55,
+  "caught": 0.09,
+  "timeout": 0.37,
+  "close_call": 0.02,
+  "chased": 0.28,
+  "escaped": 0.14,
+  "clear_time": 176,
+  "clear_by_route": {
+   "近道寄り": 0.94,
+   "迂回寄り": 0.4
+  },
+  "route_counts": {
+   "近道寄り": 82,
+   "迂回寄り": 218
+  },
+  "influence": 0.54,
+  "score": 0.77
+ },
+ {
+  "id": "C03",
+  "goal": "髙島屋",
+  "L0": 620,
+  "Lalt": 717,
+  "decisions": 10,
+  "equal_ratio": 0.26,
+  "clear": 0.03,
+  "caught": 0.36,
+  "timeout": 0.61,
+  "close_call": 0.0,
+  "chased": 0.61,
+  "escaped": 0.22,
+  "clear_time": 214,
+  "clear_by_route": {
+   "近道寄り": 0.39,
+   "迂回寄り": 0.0
+  },
+  "route_counts": {
+   "近道寄り": 23,
+   "迂回寄り": 277
+  },
+  "influence": 0.39,
+  "score": 0.466
+ },
+ {
+  "id": "C04",
+  "goal": "矢田寺",
+  "L0": 481,
+  "Lalt": 554,
+  "decisions": 9,
+  "equal_ratio": 0.06,
+  "clear": 0.81,
+  "caught": 0.05,
+  "timeout": 0.14,
+  "close_call": 0.0,
+  "chased": 0.17,
+  "escaped": 0.09,
+  "clear_time": 143,
+  "clear_by_route": {
+   "近道寄り": 0.96,
+   "迂回寄り": 0.61
+  },
+  "route_counts": {
+   "近道寄り": 166,
+   "迂回寄り": 134
+  },
+  "influence": 0.35,
+  "score": 0.539
+ },
+ {
+  "id": "C05",
+  "goal": "藤井大丸",
+  "L0": 421,
+  "Lalt": 492,
+  "decisions": 9,
+  "equal_ratio": 0.29,
+  "clear": 0.3,
+  "caught": 0.61,
+  "timeout": 0.09,
+  "close_call": 0.05,
+  "chased": 0.7,
+  "escaped": 0.15,
+  "clear_time": 146,
+  "clear_by_route": {
+   "近道寄り": 0.76,
+   "迂回寄り": 0.24
+  },
+  "route_counts": {
+   "近道寄り": 38,
+   "迂回寄り": 262
+  },
+  "influence": 0.53,
+  "score": 0.605
+ },
+ {
+  "id": "C06",
+  "goal": "錦天満宮",
+  "L0": 772,
+  "Lalt": 888,
+  "decisions": 9,
+  "equal_ratio": 0.3,
+  "clear": 0.46,
+  "caught": 0.04,
+  "timeout": 0.49,
+  "close_call": 0.01,
+  "chased": 0.15,
+  "escaped": 0.04,
+  "clear_time": 194,
+  "clear_by_route": {
+   "近道寄り": 0.66,
+   "迂回寄り": 0.16
+  },
+  "route_counts": {
+   "近道寄り": 181,
+   "迂回寄り": 119
+  },
+  "influence": 0.5,
+  "score": 0.618
+ },
+ {
+  "id": "C07",
+  "goal": "京都文化博物館",
+  "L0": 635,
+  "Lalt": 780,
+  "decisions": 9,
+  "equal_ratio": 0.31,
+  "clear": 0.51,
+  "caught": 0.13,
+  "timeout": 0.36,
+  "close_call": 0.01,
+  "chased": 0.21,
+  "escaped": 0.02,
+  "clear_time": 183,
+  "clear_by_route": {
+   "近道寄り": 0.91,
+   "迂回寄り": 0.11
+  },
+  "route_counts": {
+   "近道寄り": 151,
+   "迂回寄り": 149
+  },
+  "influence": 0.79,
+  "score": 0.64
+ },
+ {
+  "id": "C08",
+  "goal": "錦市場",
+  "L0": 729,
+  "Lalt": 855,
+  "decisions": 9,
+  "equal_ratio": 0.35,
+  "clear": 0.46,
+  "caught": 0.03,
+  "timeout": 0.51,
+  "close_call": 0.01,
+  "chased": 0.24,
+  "escaped": 0.17,
+  "clear_time": 190,
+  "clear_by_route": {
+   "近道寄り": 0.62,
+   "迂回寄り": 0.12
+  },
+  "route_counts": {
+   "近道寄り": 202,
+   "迂回寄り": 98
+  },
+  "influence": 0.5,
+  "score": 0.73
+ },
+ {
+  "id": "C09",
+  "goal": "MOVIX京都",
+  "L0": 546,
+  "Lalt": 634,
+  "decisions": 8,
+  "equal_ratio": 0.33,
+  "clear": 0.83,
+  "caught": 0.02,
+  "timeout": 0.15,
+  "close_call": 0.0,
+  "chased": 0.06,
+  "escaped": 0.02,
+  "clear_time": 170,
+  "clear_by_route": {
+   "近道寄り": 0.94,
+   "迂回寄り": 0.79
+  },
+  "route_counts": {
+   "近道寄り": 79,
+   "迂回寄り": 221
+  },
+  "influence": 0.14,
+  "score": 0.335
+ },
+ {
+  "id": "C10",
+  "goal": "御射山公園",
+  "L0": 497,
+  "Lalt": 603,
+  "decisions": 7,
+  "equal_ratio": 0.13,
+  "clear": 0.82,
+  "caught": 0.06,
+  "timeout": 0.12,
+  "close_call": 0.03,
+  "chased": 0.26,
+  "escaped": 0.2,
+  "clear_time": 158,
+  "clear_by_route": {
+   "近道寄り": 0.95,
+   "迂回寄り": 0.72
+  },
+  "route_counts": {
+   "近道寄り": 129,
+   "迂回寄り": 171
+  },
+  "influence": 0.23,
+  "score": 0.566
+ }
+]

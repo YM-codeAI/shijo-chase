@@ -1,0 +1,102 @@
+[
+ {
+  "id": "C02",
+  "goal": "京都市学校歴史博物館",
+  "L0": 548,
+  "Lalt": 659,
+  "decisions": 11,
+  "equal_ratio": 0.12,
+  "clear": 0.54,
+  "caught": 0.07,
+  "timeout": 0.39,
+  "close_call": 0.02,
+  "chased": 0.25,
+  "escaped": 0.16,
+  "clear_time": 173,
+  "clear_by_route": {
+   "近道寄り": 0.89,
+   "迂回寄り": 0.42
+  },
+  "route_counts": {
+   "近道寄り": 75,
+   "迂回寄り": 225
+  },
+  "influence": 0.47,
+  "score": 0.783
+ },
+ {
+  "id": "C08",
+  "goal": "錦市場",
+  "L0": 729,
+  "Lalt": 855,
+  "decisions": 9,
+  "equal_ratio": 0.35,
+  "clear": 0.51,
+  "caught": 0.05,
+  "timeout": 0.44,
+  "close_call": 0.0,
+  "chased": 0.24,
+  "escaped": 0.16,
+  "clear_time": 186,
+  "clear_by_route": {
+   "近道寄り": 0.65,
+   "迂回寄り": 0.15
+  },
+  "route_counts": {
+   "近道寄り": 218,
+   "迂回寄り": 82
+  },
+  "influence": 0.5,
+  "score": 0.764
+ },
+ {
+  "id": "C07",
+  "goal": "京都文化博物館",
+  "L0": 635,
+  "Lalt": 780,
+  "decisions": 9,
+  "equal_ratio": 0.31,
+  "clear": 0.26,
+  "caught": 0.1,
+  "timeout": 0.64,
+  "close_call": 0.0,
+  "chased": 0.23,
+  "escaped": 0.1,
+  "clear_time": 188,
+  "clear_by_route": {
+   "近道寄り": 0.8,
+   "迂回寄り": 0.07
+  },
+  "route_counts": {
+   "近道寄り": 80,
+   "迂回寄り": 220
+  },
+  "influence": 0.73,
+  "score": 0.53
+ },
+ {
+  "id": "C10",
+  "goal": "御射山公園",
+  "L0": 497,
+  "Lalt": 603,
+  "decisions": 7,
+  "equal_ratio": 0.13,
+  "clear": 0.83,
+  "caught": 0.06,
+  "timeout": 0.11,
+  "close_call": 0.01,
+  "chased": 0.16,
+  "escaped": 0.09,
+  "clear_time": 160,
+  "clear_by_route": {
+   "近道寄り": 0.89,
+   "迂回寄り": 0.79
+  },
+  "route_counts": {
+   "近道寄り": 127,
+   "迂回寄り": 173
+  },
+  "influence": 0.1,
+  "score": 0.364
+ }
+]
