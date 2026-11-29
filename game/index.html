@@ -31,6 +31,7 @@ h1 b{color:var(--sky);font-weight:400}
 .lv.e{background:#1a9a6c}.lv.n{background:#2a5bd7}.lv.h{background:var(--shu)}
 .howto{margin-top:18px;max-width:640px;font-size:14px;opacity:.9}.howto span{display:block;margin-top:4px}.howto summary{cursor:pointer;min-height:32px}
 .credit{margin-top:18px;font-size:13px;opacity:.65;max-width:640px}
+.credit a{color:inherit}
 .btn{font:400 18px "Dela Gothic One";padding:14px 28px;border:0;cursor:pointer;background:var(--paper);color:var(--ink);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:52px}
 .btn.alt{background:var(--sky)}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
@@ -104,13 +105,16 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v5</span>
+  <span class="kari">仮タイトル・試作 v6</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
     <button class="btn" id="goHow">遊び方</button>
   </div>
-  <p class="credit">地図データ © OpenStreetMap contributors（ODbL）。名前のある建物の形は OpenStreetMap の実データ、それ以外の町家やビルは雰囲気を出すための自動配置です（あとで PLATEAU のデータに差し替え予定）。音楽はページ内で自動生成しています。</p>
+  <p class="credit">道路・店名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。<br>
+  建物：「<a href="https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）京都市（2025年度）</a>」（国土交通省）を加工して作成（範囲の切り出し・簡略化・形式の変換・夜景用の色付け）。<br>
+  航空写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院、全国最新写真（シームレス））を夜景用に暗くして表示。<br>
+  音楽はページ内で自動生成しています。</p>
 </section>
 
 <section class="screen" id="settings">
@@ -337,6 +341,96 @@ function buildCity() {
   return g;
 }
 
+// ===== v6：PLATEAU の建物（区画ごとに近くだけ読み込む）と、国土地理院の航空写真の地面 =====
+// 建物：sim/export_plateau.py が書き出した game/plateau/c_i_j.bin。読めなければ v5 の OSM の建物に戻す
+const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false};
+function plateauMats() {
+  const F = facadeTex(), m = {
+    conc: new THREE.MeshLambertMaterial({map: F.map, emissive: 0xffffff, emissiveMap: F.glow, emissiveIntensity: 0.9, side: THREE.DoubleSide}),
+    mach: new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04, side: THREE.DoubleSide}),
+    temple: new THREE.MeshLambertMaterial({map: plasterTex(), color: 0x8a6a50, side: THREE.DoubleSide}),
+    roof: new THREE.MeshLambertMaterial({map: roofTex(), side: THREE.DoubleSide}),
+    top: new THREE.MeshLambertMaterial({color: 0x55585e, side: THREE.DoubleSide}),
+  };
+  return [m.conc, m.mach, m.temple, m.roof, m.top];   // group 0〜4 の順（export_plateau.py と同じ）
+}
+function plateauChunkMesh(buf, i, j) {
+  const dv = new DataView(buf), C = PL.idx.chunk, ox = (i + 0.5) * C, oy = (j + 0.5) * C, grp = new THREE.Group();
+  let off = 0; const ng = dv.getUint32(off, true); off += 4;
+  for (let g = 0; g < ng; g++) {
+    const n = dv.getUint32(off, true); off += 4;
+    const P = new Int16Array(buf.slice(off, off + n * 6)); off += n * 6;
+    const U = new Int16Array(buf.slice(off, off + n * 4)); off += n * 4;
+    const N = new Int8Array(buf.slice(off, off + n * 3)); off += n * 3; if ((n * 3) % 2) off += 1;
+    if (!n) continue;
+    const p = new Float32Array(n * 3), u = new Float32Array(n * 2), nr = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { p[k * 3] = P[k * 3] / 10 + ox; p[k * 3 + 1] = P[k * 3 + 1] / 10; p[k * 3 + 2] = -(P[k * 3 + 2] / 10 + oy);
+      nr[k * 3] = N[k * 3] / 127; nr[k * 3 + 1] = N[k * 3 + 1] / 127; nr[k * 3 + 2] = -N[k * 3 + 2] / 127; }
+    for (let k = 0; k < n * 2; k++) u[k] = U[k] / 64;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(p, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nr, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(u, 2));
+    geo.computeBoundingSphere(); grp.add(new THREE.Mesh(geo, PL.mats[g]));
+  }
+  return grp;
+}
+// 視点の近くの区画を読み込み、遠くなった区画は捨てる（呼ぶのは 0.4 秒に1回）
+function plateauUpdate(x, y) {
+  if (!PL.idx) return;
+  const C = PL.idx.chunk;
+  for (const [i, j] of PL.idx.chunks) {
+    const k = i + "," + j, d = Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - y), e = PL.chunks.get(k);
+    if (!e && d < PL.R_IN && PL.loading < 4) {
+      const ent = {mesh: null}; PL.chunks.set(k, ent); PL.loading++;
+      fetch(`plateau/c_${i}_${j}.bin`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(b => { if (PL.chunks.get(k) !== ent) return; ent.mesh = plateauChunkMesh(b, i, j); scene.add(ent.mesh); })
+        .catch(err => { console.warn("plateau chunk", k, err); }).finally(() => PL.loading--);
+    } else if (e && d > PL.R_OUT) {
+      if (e.mesh) { scene.remove(e.mesh); e.mesh.traverse(o => o.geometry && o.geometry.dispose()); }
+      PL.chunks.delete(k);
+    }
+  }
+}
+function plateauStart(fallback) {
+  fetch("plateau/index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(ix => { PL.idx = ix; PL.mats = plateauMats(); console.log("plateau", ix.chunks.length, "chunks"); })
+    .catch(err => { console.warn("PLATEAU を読めないので OSM の建物を使う", err); PL.failed = true; fallback(); });
+}
+// 地面：地理院タイル（全国最新写真（シームレス））を実行時に読み込む（同梱はしない）。読めなければ暗い地面のまま
+const LAT0 = 35.0035, LON0 = 135.762, MXm = 111320 * Math.cos(LAT0 * Math.PI / 180), MYm = 110574;
+function buildAerial(scene, ground) {
+  const Z = 17, xs = pos.map(p => p[0]), ys = pos.map(p => p[1]);
+  const X0 = Math.min(...xs) - 120, X1 = Math.max(...xs) + 120, Y0 = Math.min(...ys) - 120, Y1 = Math.max(...ys) + 120;
+  const ll = (x, y) => [LAT0 + y / MYm, LON0 + x / MXm];
+  const tf = (lat, lon) => { const n = 2 ** Z, r = lat * Math.PI / 180; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n]; };
+  const [la0, lo0] = ll(X0, Y1), [la1, lo1] = ll(X1, Y0);
+  const t0 = tf(la0, lo0), t1 = tf(la1, lo1), tx0 = Math.floor(t0[0]), ty0 = Math.floor(t0[1]), tx1 = Math.floor(t1[0]), ty1 = Math.floor(t1[1]);
+  const nx = tx1 - tx0 + 1, ny = ty1 - ty0 + 1, S = 256;
+  const max = ren.capabilities.maxTextureSize; if (nx * S > max || ny * S > max) { console.warn("aerial: texture too large"); return; }
+  const cv = document.createElement("canvas"); cv.width = nx * S; cv.height = ny * S;
+  const g2 = cv.getContext("2d"); g2.fillStyle = "#2a2b30"; g2.fillRect(0, 0, cv.width, cv.height);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(8, ren.capabilities.getMaxAnisotropy());
+  // 地面の網目：頂点ごとにタイルの画素位置を計算して uv にする（投影の違いを吸収）
+  const SEG = 48, p = [], u = [], idx = [];
+  for (let b = 0; b <= SEG; b++) for (let a = 0; a <= SEG; a++) {
+    const x = X0 + (X1 - X0) * a / SEG, y = Y0 + (Y1 - Y0) * b / SEG, [la, lo] = ll(x, y), t = tf(la, lo);
+    p.push(x, 0, -y); u.push((t[0] - tx0) / nx, 1 - (t[1] - ty0) / ny);
+  }
+  for (let b = 0; b < SEG; b++) for (let a = 0; a < SEG; a++) { const i = b * (SEG + 1) + a; idx.push(i, i + 1, i + SEG + 2, i, i + SEG + 2, i + SEG + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  // 夜の場面なので、昼の写真を暗い青に寄せて使う
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({map: tex, color: 0x9aa3c4}));
+  mesh.position.y = 0.005; let got = 0, pend = 0;
+  const done = () => { if (++got === 1) { scene.add(mesh); STREET_MATS[0].opacity = 0.45; STREET_MATS[1].opacity = 0.6; } clearTimeout(pend); pend = setTimeout(() => tex.needsUpdate = true, 120); };
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const im = new Image(); im.crossOrigin = "anonymous";
+    im.onload = () => { g2.drawImage(im, (tx - tx0) * S, (ty - ty0) * S); done(); };
+    im.onerror = () => console.warn("aerial tile failed", tx, ty);
+    im.src = `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${Z}/${tx}/${ty}.jpg`;
+  }
+  console.log("aerial tiles", nx * ny);
+}
+
+const STREET_MATS = [];
 function buildStreets(scene) {
   // 路面：車道はアスファルト、歩道（footway）は石畳。uv は世界座標（m）から
   const road = new Buf(), walk = new Buf();
@@ -348,8 +442,10 @@ function buildStreets(scene) {
     const buf = h === 1 ? walk : road;
     buf.tri(V(0), V(2), V(1), [0, 1, 0], Uv(0), Uv(2), Uv(1)); buf.tri(V(0), V(3), V(2), [0, 1, 0], Uv(0), Uv(3), Uv(2));
   });
-  scene.add(road.mesh(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide})));
-  scene.add(walk.mesh(new THREE.MeshLambertMaterial({map: pavingTex(), side: THREE.DoubleSide})));
+  // 航空写真が読めたら半透明にして、写真の路面（横断歩道・標示など）を透かす。
+  // 帯の重なりで濃くならないよう、同じ高さには一度しか描かない（LessDepth）
+  STREET_MATS.push(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide, transparent: true, depthFunc: THREE.LessDepth}), new THREE.MeshLambertMaterial({map: pavingTex(), side: THREE.DoubleSide, transparent: true, depthFunc: THREE.LessDepth}));
+  scene.add(road.mesh(STREET_MATS[0])); scene.add(walk.mesh(STREET_MATS[1]));
   // 大通りの白線：中央の破線と、両端の実線
   const dash = new Buf(), edge = new Buf();
   D.edges.forEach(([a, b, nm, h]) => {
@@ -514,13 +610,15 @@ function buildWorld() {
   safe("sky", () => buildSky(scene));
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({color: 0x2a2b30}));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  safe("aerial", () => buildAerial(scene, ground));
   safe("streets", () => buildStreets(scene));
-  safe("city", () => scene.add(buildCity()));
+  plateauStart(() => safe("city", () => scene.add(buildCity())));
   safe("kanban", () => buildKanban(scene));
   // 鬼（最大4体ぶんを用意して出し入れする）
   for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
+  window.__dev = () => ({scene, cam, ren, game, PL});   // 確認用（コンソールから見た目・重さを調べる）
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -893,6 +991,7 @@ function hud() {
 }
 
 let last = performance.now();
+let plT = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -916,6 +1015,7 @@ function frame(now) {
     for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
     hud();
   } else { const t = now / 9000; cam.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); cam.lookAt(0, 0, 0); }
+  if (now - plT > 400) { plT = now; game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
   ren.render(scene, cam);
 }
 requestAnimationFrame(frame);
