@@ -37,7 +37,49 @@ def road_clear(x, y, margin):
                     return False
     return True
 
-# --- 仮の建物：通り沿いに白箱を並べる（PLATEAU に差し替えるまでの代用品） ---
+# --- 実在の建物：OSM の建物の形（424棟。階数があれば高さに使う） ---
+OSM = sys.argv[5] if len(sys.argv) > 5 else None
+LAT0 = 35.0035; MX = 111320 * math.cos(math.radians(LAT0)); MY = 110574
+def oxy(lat, lon): return ((lon - 135.762) * MX, (lat - LAT0) * MY)
+real = []
+if OSM:
+    raw = json.load(open(OSM)); rn = {e["id"]: e for e in raw["elements"] if e["type"] == "node"}
+    TYPE_H = {"temple": 9, "shrine": 7, "house": 7, "apartments": 24, "hotel": 30, "office": 26, "commercial": 18, "retail": 12}
+    for e in raw["elements"]:
+        t = e.get("tags", {})
+        if e["type"] != "way" or "building" not in t: continue
+        pts = [oxy(rn[r]["lat"], rn[r]["lon"]) for r in e["nodes"] if r in rn]
+        if len(pts) < 4: continue
+        if pts[0] == pts[-1]: pts = pts[:-1]
+        try: lv = float(str(t.get("building:levels", "")).split(";")[0])
+        except ValueError: lv = None
+        try: ht = float(str(t.get("height", "")).replace("m", ""))
+        except ValueError: ht = None
+        H = ht or (lv * 3.4 if lv else TYPE_H.get(t["building"], 12))
+        kind = "j" if t["building"] in ("temple", "shrine") or t.get("amenity") == "place_of_worship" else "r"
+        real.append([round(H, 1), kind, t.get("name", "")[:16], [[round(x, 1), round(y, 1)] for x, y in pts]])
+def in_poly(x, y, poly):
+    inside = False; n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]; x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / ((y2 - y1) or 1e-9) + x1: inside = not inside
+    return inside
+rgrid = {}
+for i, (_, _, _, poly) in enumerate(real):
+    xs = [p[0] for p in poly]; ys = [p[1] for p in poly]
+    for gx in range(int(min(xs) // 20) - 1, int(max(xs) // 20) + 2):
+        for gy in range(int(min(ys) // 20) - 1, int(max(ys) // 20) + 2):
+            rgrid.setdefault((gx, gy), []).append(i)
+def hits_real(cx, cy, hw, hd, ang):
+    c, s_ = math.cos(ang), math.sin(ang)
+    for dx, dy in ((0, 0), (hw, hd), (-hw, hd), (hw, -hd), (-hw, -hd), (hw, 0), (-hw, 0), (0, hd), (0, -hd)):
+        x, y = cx + dx * c - dy * s_, cy + dx * s_ + dy * c
+        for i in rgrid.get((int(x // 20), int(y // 20)), []):
+            if in_poly(x, y, real[i][3]): return True
+    return False
+
+# --- 実在の建物がない所を埋める建物：大通り沿いはビル（c）、細い道は町家（m）、商店街は低い店（s） ---
+MAIN = {"trunk", "primary", "secondary", "tertiary"}
 occ = set(); blds = []
 for a, b, e in G.edges(data=True):
     if e["hw"] in FOOT:
@@ -49,20 +91,65 @@ for a, b, e in G.edges(data=True):
         continue
     ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx_, ny_ = -uy, ux
     ang = math.atan2(uy, ux)
+    kind = "c" if e["hw"] in MAIN else "s" if e["hw"] == "pedestrian" else "m"
     s = 5.0
     while s < L - 5:
-        w = rng.uniform(7, 13); dpt = rng.uniform(9, 16)
+        if kind == "m": w = rng.uniform(5.5, 8.5); dpt = rng.uniform(10, 16)
+        else: w = rng.uniform(8, 14); dpt = rng.uniform(10, 18)
         for side in (1, -1):
-            off = h + 1.5 + dpt / 2
+            off = h + (1.0 if kind == "m" else 1.5) + dpt / 2
             cx, cy = x1 + ux * s + nx_ * off * side, y1 + uy * s + ny_ * off * side
-            key = (int(cx // 7), int(cy // 7))
-            if key in occ or not road_clear(cx, cy, dpt / 2 - 0.5):
+            key = (int(cx // 6), int(cy // 6))
+            if key in occ or not road_clear(cx, cy, dpt / 2 - 0.5) or hits_real(cx, cy, w / 2, dpt / 2, ang):
                 continue
             occ.add(key)
-            tall = 1.6 if e["hw"] in ("trunk", "primary") else 1.0
-            ht = rng.choice([7, 9, 10, 12, 14]) * tall * rng.uniform(0.8, 1.3)
-            blds.append([round(cx, 1), round(cy, 1), round(w, 1), round(dpt, 1), round(ht, 1), round(ang, 3)])
-        s += w + rng.uniform(0.5, 2)
+            if kind == "m": ht = rng.choice([6.5, 7, 7.5, 8]) if rng.random() < 0.8 else rng.uniform(9, 15)
+            elif kind == "s": ht = rng.uniform(7, 11)
+            else: ht = rng.choice([12, 15, 18, 22, 26, 30]) * rng.uniform(0.85, 1.2)
+            k = kind if not (kind == "m" and ht > 9) else "c"   # 細い道でも高いものはビル
+            # 向きは道に沿わせ、表（間口）が道を向くよう side を記録
+            blds.append([round(cx, 1), round(cy, 1), round(w, 1), round(dpt, 1), round(ht, 1), round(ang, 3), k, side])
+        s += w + rng.uniform(0.3, 1.2) * (0.4 if kind == "m" else 1)
+
+# --- 電柱と電線（細い道）、横断歩道（大通りの交差点）、袖看板（大通り沿いの店名） ---
+poles, wires, cross = [], [], []
+for a, b, e in G.edges(data=True):
+    if e["hw"] not in ("residential", "unclassified", "service", "living_street"): continue
+    (x1, y1), (x2, y2) = P[a], P[b]; L = math.dist(P[a], P[b])
+    if L < 20: continue
+    ux, uy = (x2 - x1) / L, (y2 - y1) / L; off = HALF.get(e["hw"], 3) + 0.4
+    prev = None; s = 6.0
+    while s < L - 4:
+        px, py = x1 + ux * s - uy * off, y1 + uy * s + ux * off
+        poles.append([round(px, 1), round(py, 1), round(math.atan2(uy, ux), 2)])
+        if prev is not None: wires.append([len(poles) - 2, len(poles) - 1])
+        prev = len(poles) - 1; s += 28
+for n in G.nodes:
+    mains = [v for v in G[n] if G[n][v]["hw"] in MAIN]
+    if len(mains) >= 2 and G.degree(n) >= 3:
+        for v in mains:
+            h = HALF.get(G[n][v]["hw"], 6); L = G[n][v]["length"]
+            if L < 20: continue
+            ux, uy = (P[v][0] - P[n][0]) / L, (P[v][1] - P[n][1]) / L
+            # 直交する道の幅ぶん離した所に、道を横切る縞を置く
+            other = max(HALF.get(G[n][w]["hw"], 3) for w in G[n] if w != v)
+            d = other + 3.0
+            cross.append([round(P[n][0] + ux * d, 1), round(P[n][1] + uy * d, 1), round(math.atan2(uy, ux), 3), h])
+kanban = []
+main_edges = [(a, b, e) for a, b, e in G.edges(data=True) if e["hw"] in MAIN]
+for p in sorted(D["signs"], key=lambda p: p["name"]):
+    best = None
+    for a, b, e in main_edges:
+        (x1, y1), (x2, y2) = P[a], P[b]; dx, dy = x2 - x1, y2 - y1; L2 = dx * dx + dy * dy or 1
+        t = max(0, min(1, ((p["x"] - x1) * dx + (p["y"] - y1) * dy) / L2)); qx, qy = x1 + dx * t, y1 + dy * t
+        d = math.dist((p["x"], p["y"]), (qx, qy))
+        if best is None or d < best[0]: best = (d, qx, qy, math.atan2(dy, dx), HALF.get(e["hw"], 6), (p["x"] - qx, p["y"] - qy))
+    if best and 4 < best[0] < 22:
+        d, qx, qy, ang, h, (vx, vy) = best; vl = math.hypot(vx, vy) or 1
+        kx, ky = qx + vx / vl * (h + 1.2), qy + vy / vl * (h + 1.2)
+        if all(math.dist((kx, ky), (k[0], k[1])) > 9 for k in kanban):
+            kanban.append([round(kx, 1), round(ky, 1), round(ang, 3), p["name"][:8]])
+    if len(kanban) >= 90: break
 
 # --- 看板：分岐点ごとに通り名＋近くの施設名（ゴールの答えになるものは除外） ---
 signs_all = D["signs"]
@@ -119,9 +206,18 @@ for g in RGOALS:
         l = lmd[g]; gn = nearest_node(l["x"], l["y"])
         rgoals.append([RDISP.get(g, g), round(l["x"], 1), round(l["y"], 1), ids[gn]])
 pois = [[p["name"][:14], round(p["x"], 1), round(p["y"], 1)] for p in signs_all]
-json.dump({"rgoals": rgoals, "pois": pois, "nodes": nodes, "edges": edges, "names": [""] + names, "blds": blds,
+# ランダムモードの検証済みプール（courses.py の第3引数で書き出した全候補）。建物が大きくゴール判定に届きにくい髙島屋は除く
+import os
+pool = []
+if len(sys.argv) > 4 and os.path.exists(sys.argv[4]):
+    for c in json.load(open(sys.argv[4])):
+        if c["goal"] == "髙島屋":
+            continue
+        pool.append([c["goal_label"], round(c["goal_xy"][0], 1), round(c["goal_xy"][1], 1), ids[c["goal_node"]], ids[c["start"]], ids[c["oni"]]])
+json.dump({"pool": pool, "rgoals": rgoals, "pois": pois, "nodes": nodes, "edges": edges, "names": [""] + names, "blds": blds, "real": real, "poles": poles, "wires": wires, "cross": cross, "kanban": kanban,
            "courses": out_courses, "osm_base": D["osm_base"]},
           open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
+print("real", len(real), "poles", len(poles), "cross", len(cross), "kanban", len(kanban))
 print("nodes", len(nodes), "edges", len(edges), "blds", len(blds),
       {c["id"]: len(c["signs"]) for c in out_courses})
 for c in out_courses:

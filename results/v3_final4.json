@@ -1,0 +1,46 @@
+[
+ {
+  "clear": 0.46,
+  "caught": 0.28,
+  "timeout": 0.27,
+  "escaped": 0.66,
+  "clear_time": 112,
+  "avg_onis": 3.3,
+  "id": "C02",
+  "goal": "京都市学校歴史博物館",
+  "L0": 548
+ },
+ {
+  "clear": 0.48,
+  "caught": 0.2,
+  "timeout": 0.32,
+  "escaped": 0.54,
+  "clear_time": 119,
+  "avg_onis": 3.4,
+  "id": "C08",
+  "goal": "錦市場",
+  "L0": 729
+ },
+ {
+  "clear": 0.27,
+  "caught": 0.32,
+  "timeout": 0.41,
+  "escaped": 0.47,
+  "clear_time": 119,
+  "avg_onis": 3.5,
+  "id": "C07",
+  "goal": "京都文化博物館",
+  "L0": 635
+ },
+ {
+  "clear": 0.73,
+  "caught": 0.16,
+  "timeout": 0.11,
+  "escaped": 0.63,
+  "clear_time": 100,
+  "avg_onis": 2.9,
+  "id": "C10",
+  "goal": "御射山公園",
+  "L0": 497
+ }
+]

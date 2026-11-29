@@ -91,6 +91,8 @@ for gname in GOALS:
                       "decisions": dec, "equal_ratio": round(eq / max(1, len(sp)), 2)})
 
 print("candidates", len(cands))
+if len(sys.argv) > 3:  # 3条件を満たした全候補（ランダムモードの検証済みプール用）
+    json.dump(cands, open(sys.argv[3], "w"), ensure_ascii=False)
 # 10本を選ぶ：ゴールの重複を避け、分岐点が多く「同じ長さ」が少ないものを優先
 cands.sort(key=lambda c: (-c["decisions"], c["equal_ratio"]))
 picked, used = [], {}
