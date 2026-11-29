@@ -208,10 +208,12 @@ for g in RGOALS:
 pois = [[p["name"][:14], round(p["x"], 1), round(p["y"], 1)] for p in signs_all]
 # ランダムモードの検証済みプール（courses.py の第3引数で書き出した全候補）。建物が大きくゴール判定に届きにくい髙島屋は除く
 import os
+# v6.2：ゲームの自動プレイ（sim/simulate_v3.py と同じ考え方のプレイヤー、各60回）で、30秒以内に捕まる割合が 20% 以上だった5本も除く
+EARLY_CATCH = {"P24", "P31", "P38", "P43", "P55"}
 pool = []
 if len(sys.argv) > 4 and os.path.exists(sys.argv[4]):
     for c in json.load(open(sys.argv[4])):
-        if c["goal"] == "髙島屋":
+        if c["goal"] == "髙島屋" or c.get("id") in EARLY_CATCH:
             continue
         pool.append([c["goal_label"], round(c["goal_xy"][0], 1), round(c["goal_xy"][1], 1), ids[c["goal_node"]], ids[c["start"]], ids[c["oni"]]])
 json.dump({"pool": pool, "rgoals": rgoals, "pois": pois, "nodes": nodes, "edges": edges, "names": [""] + names, "blds": blds, "real": real, "poles": poles, "wires": wires, "cross": cross, "kanban": kanban,

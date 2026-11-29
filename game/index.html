@@ -46,6 +46,7 @@ h1 b{color:var(--sky);font-weight:400}
 #mute{pointer-events:auto;margin-left:auto;border:0;cursor:pointer;font:800 14px "M PLUS 1p";min-height:40px}
 #info{padding-left:2px;font-size:14px;text-shadow:0 1px 3px #000;display:grid;gap:2px}
 #state{font:400 18px "Dela Gothic One";color:var(--shu);text-shadow:0 2px 0 #000}
+#vigDir{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,20,.85) 100%)}
 #speed{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(180,220,255,.16) 100%)}
 #map{position:absolute;right:12px;top:calc(max(10px,env(safe-area-inset-top)) + 56px);width:132px;height:132px;border:2px solid var(--paper);border-radius:50%;background:rgba(6,12,36,.75)}
@@ -98,7 +99,7 @@ h1 b{color:var(--sky);font-weight:400}
 <body>
 <div id="view"></div>
 <div id="speed"></div>
-<div id="vig"></div>
+<div id="vig"></div><div id="vigDir"></div>
 <div id="hud">
   <div id="topcol">
     <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><div class="tag" id="scoreTag">0点</div><button class="tag" id="mute">♪ BGM オン</button><span class="brk"></span></div>
@@ -116,7 +117,7 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.1</span>
+  <span class="kari">仮タイトル・試作 v6.2</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -149,7 +150,7 @@ h1 b{color:var(--sky);font-weight:400}
     <span><b>鬼</b>：6秒後に1体目が動き出し、40秒ごとに1体ずつ増える（最大4体）。近づくと足音と画面の赤みで分かり、BGMも速くなる。</span>
     <span><b>アイテム</b>：光る札に触れると発動。ナビ（目的地の方向が8秒出る）／加速（6秒、ダッシュが速く体力が減らない）／回復（体力満タン）／鬼ストップ（6秒、全部の鬼が止まる）。設定で「なし」にもできる。</span>
     <span><b>スコア</b>：クリアすると 1000点＋残り時間（1秒10点）＋近道ボーナス（最短に近いほど最大800点）。鬼に見つかってから逃げ切るたびに 300点。小判は1枚100点、千両箱は500点（少し回り道の場所にもある）。最後にコースの難しさ（×1.0〜1.5）とアイテムなし（×1.2）の倍率がかかる。捕まっても、ゴールへどれだけ近づいたかで少し点が入る。自己ベストは端末に記憶される。</span>
-    <span><b>ルール</b>：制限2分30秒。35秒たつと目的地までの直線距離が出る。「ランダム」は検証済みのコースから毎回ちがう組み合わせになる。</span>
+    <span><b>ルール</b>：目的地（赤い鳥居の場所）に着けばクリア。鬼に捕まるか、時間切れで終わり。制限2分30秒。35秒たつと目的地までの直線距離が出る。「ランダム」は検証済みのコースから毎回ちがう組み合わせになる。</span>
   </div>
 </section>
 
@@ -180,6 +181,9 @@ const ORDER = ["C10","C02","C08","C07"];
 // 速さ：ふつうに走る 6.0m/s、ダッシュ 11m/s（体力を使う）。追跡中の鬼はふつうより少し速い
 const LIMIT = 150, WAIT = 6, HINT = 35, VRUN = 6.0, VDASH = 11.0, VC = 6.6, VG = 6.0, VH = 5.0;
 const ST_MAX = 100, ST_DRAIN = 20, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4;
+// 鬼の見つけ方：近くなら道に関係なく見つける。同じ通りなら遠くからでも見つける。
+// v6.2：最初に見つけるまでは同じ通りでも 80m まで、寄ってくる速さも探すときの速さにする（スタート直後に見つかりすぎないように）
+const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: true, grace: 4};   // ONI_TUNE はローカル確認で切り替えて比べる用
 // スコア：速さ（残り時間・近道）とスリル（逃げ切り）の両方を評価。小判で上乗せ
 const MULT = {C10: 1.0, C02: 1.2, C08: 1.2, C07: 1.5, RND: 1.2}, COIN = 100, CHEST = 500, COINS_N = 12;
 const ITEMS = {navi: ["ナビ", "#3ad6ff"], speed: ["加速", "#ffd23a"], heal: ["回復", "#3aff8a"], stop: ["鬼ストップ", "#ff7ad9"]};
@@ -228,7 +232,9 @@ function onRoad(x, y) {
     const d = Math.hypot(x - A[0] - dx * t, y - A[1] - dy * t) - (h === 1 ? 1.6 : h + 0.8); if (d < bd) { bd = d; best = i; } }
   return bd <= 0 ? best : -1;
 }
-function nearestNode(x, y) { let best = 0, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (bd < 1e9) break; } return best; }
+// 最寄りの点。周り 60m に無ければ全体から探す（v6.1 までは見つからないと 0 番＝地図の端を返し、進み具合や鬼の追跡が狂っていた）
+function nearestNode(x, y) { let best = -1, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; }
+  for (let i = 0; i < pos.length; i++) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } return best; }
 
 // ===== v5：街並みのリアル化（実在の建物・町家・ビル・路面・電柱・袖看板）と、写実寄りの昔話の鬼 =====
 // テクスチャはすべてページ内で描く（外部の画像は読み込めないため）
@@ -280,11 +286,15 @@ const stripeTex = () => canvasTex(64, 64, (g, W, H) => { g.clearRect(0, 0, W, H)
 const dashTex = () => canvasTex(16, 64, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = "rgba(240,240,235,.9)"; g.fillRect(0, 0, W, 34); }, true);
 
 // 頂点バッファに四角形・三角形を積むための小さな道具
-function Buf() { this.p = []; this.n = []; this.u = []; }
-Buf.prototype.tri = function (a, b, c, na, ua, ub, uc) { this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.n.push(...na); this.u.push(...ua, ...ub, ...uc); };
+// c は次に積む三角形の色味（r, g, b）と窓明かりの割合（0〜255）。PLATEAU と同じ外壁の素材を使えるように頂点に持たせる
+function Buf() { this.p = []; this.n = []; this.u = []; this.cl = []; this.c = [255, 255, 255, 90]; }
+Buf.prototype.tri = function (a, b, c, na, ua, ub, uc) { this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { this.n.push(...na); this.cl.push(...this.c); } this.u.push(...ua, ...ub, ...uc); };
 Buf.prototype.mesh = function (mat) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
+  const n = this.cl.length / 4, col = new Uint8Array(n * 3), lit = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { col[k * 3] = this.cl[k * 4]; col[k * 3 + 1] = this.cl[k * 4 + 1]; col[k * 3 + 2] = this.cl[k * 4 + 2]; lit[k] = this.cl[k * 4 + 3]; }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3, true)); g.setAttribute("lit", new THREE.BufferAttribute(lit, 1, true));
   return new THREE.Mesh(g, mat);
 };
 // 壁：地面上の2点 A,B（x,y）と外向きの法線 N。外から見て反時計回りになるよう並べる
@@ -301,24 +311,19 @@ function flatTop(buf, pts, h) {
   for (const [a, b, c] of tris) { const P = i => [pts[i][0], h, -pts[i][1]], U = i => [pts[i][0] / 8, pts[i][1] / 8]; buf.tri(P(a), P(c), P(b), [0, 1, 0], U(a), U(c), U(b)); }
 }
 
+// PLATEAU を読めないときの街（OSM の形＋自動配置）。v6.2 から外壁の素材は PLATEAU のときと同じものを使い、見た目をそろえる
 function buildCity() {
-  const F = facadeTex(), mats = {
-    conc: new THREE.MeshLambertMaterial({map: F.map, emissive: 0xffffff, emissiveMap: F.glow, emissiveIntensity: 0.9}),
-    mach: new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04}),
-    plas: new THREE.MeshLambertMaterial({map: plasterTex()}),
-    roof: new THREE.MeshLambertMaterial({map: roofTex(), side: THREE.DoubleSide}),
-    top: new THREE.MeshLambertMaterial({color: 0x55585e, side: THREE.DoubleSide}),
-    shop: new THREE.MeshLambertMaterial({map: shopTex(), emissive: 0xffffff, emissiveMap: null, emissiveIntensity: 0.0}),
-    temple: new THREE.MeshLambertMaterial({color: 0x5a3b26}),
-  };
-  mats.shop.emissiveMap = mats.shop.map; mats.shop.emissiveIntensity = 0.75;
+  const M = plateauMats(), mats = {conc: M[0], mach: M[1], temple: M[2], roof: M[3], top: M[4], shop: M[6],
+    plas: new THREE.MeshLambertMaterial({map: plasterTex(), vertexColors: true, side: THREE.DoubleSide})};
   const B = {conc: new Buf(), mach: new Buf(), plas: new Buf(), roof: new Buf(), top: new Buf(), shop: new Buf(), temple: new Buf()};
+  const tint = () => { const t = [[255, 255, 255], [237, 224, 201], [204, 212, 230], [184, 179, 173], [245, 235, 219]][(Math.random() * 5) | 0], b = 0.85 + Math.random() * 0.2;
+    return [...t.map(v => Math.min(255, Math.round(v * b))), Math.round((0.12 + Math.random() * 0.5) * 255)]; };
   // 実在の建物（OSM の形）
   for (const [H, kind, , poly] of D.real) {
     let area = 0; for (let i = 0; i < poly.length; i++) { const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length]; area += x1 * y2 - x2 * y1; }
-    const s = area > 0 ? 1 : -1, buf = kind === "j" ? B.temple : B.conc, h = kind === "j" ? Math.min(H, 9) : H;
+    const s = area > 0 ? 1 : -1, buf = kind === "j" ? B.temple : B.conc, h = kind === "j" ? Math.min(H, 9) : H; B.conc.c = tint();
     for (let i = 0; i < poly.length; i++) { const A = poly[i], C = poly[(i + 1) % poly.length], dx = C[0] - A[0], dy = C[1] - A[1], l = Math.hypot(dx, dy) || 1;
-      wall(buf, A, C, [s * dy / l, -s * dx / l], 0, h, 3, 3.4, false); }
+      wall(buf, A, C, [s * dy / l, -s * dx / l], 0, h, 8, 13.6, false); }
     try { flatTop(kind === "j" ? B.roof : B.top, poly, h); } catch (_) {}
   }
   // 埋める建物（町家・ビル・商店）
@@ -342,8 +347,9 @@ function buildCity() {
     } else {
       const shopH = 3.6;
       wall(B.shop, fA, fB, front, 0, shopH, 4 * 3, 3.6, true);
-      wall(B.conc, fA, fB, front, shopH, ht, 3, 3.4, false);
-      wall(B.conc, bA, bB, back, 0, ht, 3, 3.4, false); wall(B.conc, c2, c3, U, 0, ht, 3, 3.4, false); wall(B.conc, c4, c1, [-U[0], -U[1]], 0, ht, 3, 3.4, false);
+      B.conc.c = tint(); B.shop.c = [255, 255, 255, 200];
+      wall(B.conc, fA, fB, front, shopH, ht, 8, 13.6, false);
+      wall(B.conc, bA, bB, back, 0, ht, 8, 13.6, false); wall(B.conc, c2, c3, U, 0, ht, 8, 13.6, false); wall(B.conc, c4, c1, [-U[0], -U[1]], 0, ht, 8, 13.6, false);
       flatTop(B.top, [c1, c2, c3, c4], ht);
     }
   }
@@ -354,7 +360,17 @@ function buildCity() {
 
 // ===== v6：PLATEAU の建物（区画ごとに近くだけ読み込む）と、国土地理院の航空写真の地面 =====
 // 建物：sim/export_plateau.py が書き出した game/plateau/c_i_j.bin。読めなければ v5 の OSM の建物に戻す
-const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false};
+const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false, ok: 0, ng: 0, fallback: null};
+// 読み込みの失敗をローカルで再現する（localhost で ?fail=plateau,aerial を付けたときだけ）
+const FAIL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? (new URLSearchParams(location.search).get("fail") || "").split(",") : [];
+// 時間切れつきの fetch（遅すぎる・止まったままの環境でも先へ進めるように）
+function fetchT(url, ms) { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); return fetch(url, {signal: ac.signal}).finally(() => clearTimeout(t)); }
+// PLATEAU をやめて OSM の街に切り替える（一度だけ）
+function plateauGiveUp(why) {
+  if (PL.failed) return; PL.failed = true; console.warn("PLATEAU をやめて OSM の建物を使う：", why);
+  PL.chunks.forEach(e => { if (e.mesh) { scene.remove(e.mesh); e.mesh.traverse(o => o.geometry && o.geometry.dispose()); } });
+  PL.chunks.clear(); PL.idx = null; if (PL.fallback) PL.fallback();
+}
 // v6.1：外壁は 5 種類（ビル・マンション・町家・寺社・1階の店先）。建物ごとの色味は頂点色、
 // 窓明かりの割合は頂点の lit で持ち、窓ごとの点灯はシェーダーで決める（テクスチャを増やさずに見た目を散らす）
 // ビルの外壁：1タイル＝窓4列×4階。窓は暗いガラスで描き、明かりは発光マスク（窓の形）×点灯判定で足す
@@ -453,9 +469,12 @@ function plateauUpdate(x, y) {
     const k = i + "," + j, d = Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - y), e = PL.chunks.get(k);
     if (!e && d < PL.R_IN && PL.loading < 4) {
       const ent = {mesh: null}; PL.chunks.set(k, ent); PL.loading++;
-      fetch(`plateau/c_${i}_${j}.bin`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-        .then(b => { if (PL.chunks.get(k) !== ent) return; ent.mesh = plateauChunkMesh(b, i, j); scene.add(ent.mesh); })
-        .catch(err => { console.warn("plateau chunk", k, err); }).finally(() => PL.loading--);
+      fetchT(FAIL.includes("plateau") ? "plateau/__fail__.bin" : `plateau/c_${i}_${j}.bin`, 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(b => { if (PL.chunks.get(k) !== ent || !PL.idx) return; ent.mesh = plateauChunkMesh(b, i, j); scene.add(ent.mesh); PL.ok++; })
+        .catch(err => { console.warn("plateau chunk", k, err); PL.ng++; if (PL.chunks.get(k) === ent) PL.chunks.delete(k);
+          // 1つも読めないまま3つ失敗したら、建物が無い街にならないよう OSM の街へ切り替える
+          if (PL.ok === 0 && PL.ng >= 3) plateauGiveUp("区画を読めない"); })
+        .finally(() => PL.loading--);
     } else if (e && d > PL.R_OUT) {
       if (e.mesh) { scene.remove(e.mesh); e.mesh.traverse(o => o.geometry && o.geometry.dispose()); }
       PL.chunks.delete(k);
@@ -463,9 +482,10 @@ function plateauUpdate(x, y) {
   }
 }
 function plateauStart(fallback) {
-  fetch("plateau/index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(ix => { PL.idx = ix; PL.mats = plateauMats(); console.log("plateau", ix.chunks.length, "chunks"); })
-    .catch(err => { console.warn("PLATEAU を読めないので OSM の建物を使う", err); PL.failed = true; fallback(); });
+  PL.fallback = fallback;
+  fetchT("plateau/index.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(ix => { if (PL.failed) return; PL.idx = ix; PL.mats = plateauMats(); console.log("plateau", ix.chunks.length, "chunks"); })
+    .catch(err => plateauGiveUp("index.json を読めない（" + err + "）"));
 }
 // 地面：地理院タイル（全国最新写真（シームレス））を実行時に読み込む（同梱はしない）。読めなければ暗い地面のまま
 const LAT0 = 35.0035, LON0 = 135.762, MXm = 111320 * Math.cos(LAT0 * Math.PI / 180), MYm = 110574;
@@ -480,6 +500,7 @@ function buildAerial(scene, ground) {
   const max = ren.capabilities.maxTextureSize; if (nx * S > max || ny * S > max) { console.warn("aerial: texture too large"); return; }
   const cv = document.createElement("canvas"); cv.width = nx * S; cv.height = ny * S;
   const g2 = cv.getContext("2d"); g2.fillStyle = "#2a2b30"; g2.fillRect(0, 0, cv.width, cv.height);
+  let fails = 0; const failOne = () => { if (++fails > nx * ny * 0.3 && !got) console.warn("aerial: 読めないので舗装の地面のまま"); };
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(8, ren.capabilities.getMaxAnisotropy());
   // 地面の網目：頂点ごとにタイルの画素位置を計算して uv にする（投影の違いを吸収）
   const SEG = 48, p = [], u = [], idx = [];
@@ -496,8 +517,8 @@ function buildAerial(scene, ground) {
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const im = new Image(); im.crossOrigin = "anonymous";
     im.onload = () => { g2.drawImage(im, (tx - tx0) * S, (ty - ty0) * S); done(); };
-    im.onerror = () => console.warn("aerial tile failed", tx, ty);
-    im.src = `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${Z}/${tx}/${ty}.jpg`;
+    im.onerror = () => { console.warn("aerial tile failed", tx, ty); failOne(); };
+    im.src = FAIL.includes("aerial") ? "__fail__.jpg" : `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${Z}/${tx}/${ty}.jpg`;
   }
   console.log("aerial tiles", nx * ny);
 }
@@ -652,7 +673,14 @@ function makeOni() {
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthWrite: false, transparent: true})); halo.scale.set(3.2, 3.2, 1); halo.position.y = 1.9; root.add(halo);
   const glow = new THREE.PointLight(0xff3a18, 1.4, 16); glow.position.set(0, 2.2, 0.6); root.add(glow);
   root.scale.setScalar(1.15);
-  root.userData = {body, torso, head, L, R, LL, RL, club, phase: Math.random() * 6};
+  // 建物越しに透けて見える赤い姿（近づいたとき・追われているときだけ濃くする）。部品の子にして動きに追従させる
+  const xmat = new THREE.MeshBasicMaterial({color: 0xff3a20, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false});
+  const parts = []; root.traverse(o => { if (o.isMesh) parts.push(o); });
+  for (const o of parts) { const xm = new THREE.Mesh(o.geometry, xmat); xm.renderOrder = 20; o.add(xm); }
+  // 建物越しにも見える赤いにじみ（透けた姿と同じ濃さで出す）
+  const xhalo = new THREE.Sprite(new THREE.SpriteMaterial({map: halo.material.map, color: 0xff5030, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false}));
+  xhalo.scale.set(5, 5, 1); xhalo.position.y = 1.4; xhalo.renderOrder = 19; root.add(xhalo);
+  root.userData = {body, torso, head, L, R, LL, RL, club, phase: Math.random() * 6, xmat, xhalo};
   return root;
 }
 // 走り・追跡・停止のアニメーション。speed は m/s、chase で金棒を振り上げる
@@ -680,7 +708,9 @@ function buildWorld() {
   const moon = new THREE.DirectionalLight(0xc8d4ff, 0.5); moon.position.set(-80, 120, 40); scene.add(moon);
   const safe = (n, f) => { try { const t0 = performance.now(); f(); console.log(n, Math.round(performance.now() - t0) + "ms"); } catch (err) { window.__dbg && __dbg(n + ": " + err.message); } };
   safe("sky", () => buildSky(scene));
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({color: 0x2a2b30}));
+  // 下地の地面：航空写真が読めない環境でものっぺりしないよう、暗い舗装の模様を敷いておく（写真が読めればその下に隠れる）
+  const gtex = asphaltTex(); gtex.repeat.set(3000 / 12, 3000 / 12);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({map: gtex, color: 0x8a8c96}));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
   safe("aerial", () => buildAerial(scene, ground));
   safe("streets", () => buildStreets(scene));
@@ -690,8 +720,8 @@ function buildWorld() {
   for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
-  // 確認用：URL に ?dev を付けたときだけ、コンソールから __dev() で scene などを見られる
-  if (new URLSearchParams(location.search).has("dev")) window.__dev = () => ({scene, cam, ren, game, PL});
+  // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, setGame: v => { game = v; }});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -822,20 +852,37 @@ function start(id) {
   while (itemGroup.children.length) itemGroup.remove(itemGroup.children[0]);
   while (goalGroup.children.length) goalGroup.remove(goalGroup.children[0]);
   while (signGroup.children.length) signGroup.remove(signGroup.children[0]);
-  // ゴールの目印：朱塗りの鳥居と名札（近くまで来ないと建物に隠れて見えない）
-  { const gp0 = pos[c.gn], ang = (adj[c.gn][0] ? heading(c.gn, adj[c.gn][0].to) : 0), red = new THREE.MeshLambertMaterial({color: 0xd23a1c, emissive: 0x3a0800}), blk = new THREE.MeshLambertMaterial({color: 0x1a1a1a});
-    const tor = new THREE.Group(); tor.position.set(gp0[0], 0, -gp0[1]); tor.rotation.y = ang;
+  // ゴールの目印：朱塗りの鳥居（v6.2 で大きく・明るくした）と提灯と名札。同じ通りの先からなら目印になるが、建物越しには見えない
+  { const gp0 = pos[c.gn], dS0 = c.dS || dijkstra(c.start);
+    // 鳥居はスタート側から来る道（ゴールの交差点につながる道のうち、スタートに一番近い道）をまたぐ向きに建てる
+    // ゴールの手前の道が短い（行き止まりの小道など）ことがあるので、スタートへの道を 25m 以上さかのぼった点の向きを使う
+    let back = c.gn, acc = 0; for (let k = 0; k < 20 && acc < 25; k++) { const e = adj[back].slice().sort((a, b) => (dS0[a.to] + a.L) - (dS0[b.to] + b.L))[0]; if (!e) break; acc += e.L; back = e.to; }
+    const ang = back !== c.gn ? Math.atan2(pos[back][1] - gp0[1], pos[back][0] - gp0[0]) : 0;
+    const red = new THREE.MeshLambertMaterial({color: 0xe8401c, emissive: 0xb02a08, emissiveIntensity: 0.9}), blk = new THREE.MeshLambertMaterial({color: 0x1a1a1a, emissive: 0x220a04});
+    const tor = new THREE.Group(); tor.position.set(gp0[0], 0, -gp0[1]); tor.rotation.y = ang; tor.scale.setScalar(1.5);
     for (const sx of [-2.4, 2.4]) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5.2, 12), red); pl.position.set(0, 2.6, sx); tor.add(pl); }
     const kasa = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 7.0), blk); kasa.position.y = 5.4; tor.add(kasa);
-    const nuki = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 5.6), red); nuki.position.y = 4.5; tor.add(nuki);
+    const kasa2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 6.4), red); kasa2.position.y = 5.1; tor.add(kasa2);
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 5.6), red); nuki.position.y = 4.4; tor.add(nuki);
+    // 提灯（両脇）：霧に消えない灯り
+    const lan = canvasTex(64, 96, (x, W, H) => { const gr = x.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, W / 2); gr.addColorStop(0, "#fff3c0"); gr.addColorStop(0.5, "#ffb040"); gr.addColorStop(1, "#c03010"); x.fillStyle = gr; x.beginPath(); x.ellipse(W / 2, H / 2, W / 2 - 2, H / 2 - 6, 0, 0, 7); x.fill(); x.fillStyle = "#222"; x.fillRect(W / 2 - 14, 0, 28, 8); x.fillRect(W / 2 - 14, H - 8, 28, 8); });
+    for (const sx of [-3.2, 3.2]) { const l = new THREE.Sprite(new THREE.SpriteMaterial({map: lan, fog: false})); l.scale.set(0.9, 1.35, 1); l.position.set(0, 2.6, sx); tor.add(l); }
     goalGroup.add(tor);
-    const gl = new THREE.PointLight(0xffb070, 1.6, 30); gl.position.set(gp0[0], 4, -gp0[1]); goalGroup.add(gl);
-    const gp = plate([c.goal], "#fff6e8", "#7a1a0c", 7); gp.position.set(gp0[0], 7.6, -gp0[1]); goalGroup.add(gp); }
+    // 鳥居の上の灯りのにじみ（霧の先、約200m先の同じ通りからでも分かる）
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: canvasTex(64, 64, (x) => { const gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,190,110,.9)"); gr.addColorStop(0.4, "rgba(255,120,50,.35)"); gr.addColorStop(1, "rgba(255,80,20,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); }), fog: false, depthWrite: false, transparent: true}));
+    halo.scale.set(16, 16, 1); halo.position.set(gp0[0], 6.5, -gp0[1]); goalGroup.add(halo);
+    const gl = new THREE.PointLight(0xffb070, 2.2, 40); gl.position.set(gp0[0], 5, -gp0[1]); goalGroup.add(gl);
+    const gp = plate([c.goal], "#fff6e8", "#7a1a0c", 9); gp.material.fog = false; gp.position.set(gp0[0], 10.6, -gp0[1]); goalGroup.add(gp); }
   // 袖看板のうち、ゴールの答えになるものは隠す
   { const tk = answerTokens(c.goal); kanbans.forEach(k => k.mesh.visible = !tk.some(t => t && k.text.includes(t))); }
   c.signs.forEach(s => { const [x, y] = pos[s.n]; const p = plate(s.t, "#0b1a4a", "#f4f6fb", 4.2); p.position.set(x + 4.5, 6.2, -y - 4.5); signGroup.add(p); });
-  const s0 = c.start, o = pos[c.oni];
-  const nb = adj[s0].slice().sort((p, q) => (adj[q.to].length > 1) - (adj[p.to].length > 1) || dist(pos[q.to], o) - dist(pos[p.to], o))[0];
+  // スタート時は、スタート地点から出ている道のうち、ゴールの直線の方角に一番近い道の向きに立つ
+  // （道順は教えない。真の方角を向くと正面が建物で進めないことがあるため、道に合わせる）
+  const s0 = c.start, bearing = Math.atan2(c.gy - pos[s0][1], c.gx - pos[s0][0]);
+  // ゴールの方角との差がほぼ同じ道が複数あるとき（差 25° 以内）は、鬼から遠ざかる方を選ぶ（いきなり鬼へ走り込まないように）
+  const oniP = pos[c.oni], cand0 = adj[s0].map(e => ({h: heading(s0, e.to), off: Math.abs(wrap(heading(s0, e.to) - bearing)), away: dist(pos[e.to], oniP)}));
+  const bestOff = Math.min(...cand0.map(k => k.off));
+  const yaw0 = cand0.length ? cand0.filter(k => k.off <= bestOff + 0.44).sort((a, b) => b.away - a.away)[0].h : bearing;
   // アイテム：ゴールへ向かう道の周りに6個
   const items = [];
   const dS = c.dS || dijkstra(s0), dG = c.dG || dijkstra(c.gn), cand = [];
@@ -861,9 +908,9 @@ function start(id) {
   }
   oniMeshes.forEach(m => m.visible = false);
   const mkOni = (node, last) => ({a: node, b: null, prog: 0, mode: "go", last, retarget: 0, lostT: 0});
-  game = {c, t: 0, done: false, dist: 0, x: pos[s0][0], y: pos[s0][1], yaw: heading(s0, nb.to), pitch: 0, v: 0,
+  game = {c, t: 0, done: false, dist: 0, x: pos[s0][0], y: pos[s0][1], yaw: yaw0, pitch: 0, v: 0,
     onis: [mkOni(c.oni, s0)], dashOn: false, mkOni, nextOni: WAIT + ONI_EVERY, items, got: 0, coins, coinPts: 0, escapes: 0, dG, fx: {}, st: ST_MAX, stLock: false, stIdle: 0,
-    seen: 0, lastStep: 0, myStep: 0, road: -1};
+    seen: 0, lastStep: 0, myStep: 0, road: -1, px: pos[s0][0], py: pos[s0][1]};
   $("goalTag").textContent = `${c.goal}へ行け`;
   show(null);
   flash(`${c.goal}へ行け（最短 約${c.L0}m）`, 2400); last = performance.now();
@@ -950,9 +997,11 @@ function step(dt) {
       else if ((r = onRoad(g.x + dx, g.y)) >= 0) g.x += dx;
       else if ((r = onRoad(g.x, g.y + dy)) >= 0) g.y += dy;
     }
-    if (r >= 0) g.road = r; g.dist += Math.hypot(g.x - ox, g.y - oy);
+    if (r >= 0) g.road = r;
     if (g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }
   }
+  // 走った距離：このコマで実際に動いた分を足す（どの操作・どの処理で動いても数える）
+  { const m = Math.hypot(g.x - g.px, g.y - g.py); if (m < 20) g.dist += m; g.px = g.x; g.py = g.y; }
   const pp = [g.x, g.y];
   if (dist(pp, [g.c.gx, g.c.gy]) < 22 || dist(pp, pos[g.c.gn]) < 15) return end("clear");
   // アイテムを拾う
@@ -972,12 +1021,13 @@ function step(dt) {
     const far = []; for (let i = 0; i < pos.length; i++) { const d = dist(pos[i], pp); if (d > 150 && d < 260) far.push(i); }
     if (far.length) { g.onis.push(g.mkOni(far[(Math.random() * far.length) | 0], nearestNode(g.x, g.y))); flash(`鬼が増えた（${g.onis.length}体）`, 1400); }
   }
-  let dmin = 1e9, chased = false;
+  let dmin = 1e9, chased = false, nearO = null;
   const sn = g.road >= 0 ? D.edges[g.road][2] : 0;
   for (const o of g.onis) {
     if (g.t > WAIT && !g.fx.stop) {
       const op = where(o), d = dist(pp, op), on = o.b != null ? edgeOf(o.a, o.b).nm : 0;
-      const sees = d < 30 || (d < 140 && sn && sn === on);
+      // 動き出してすぐ（grace 秒）はまだ見つけない。見つける条件：近い、または同じ通りで一定距離以内
+      const sees = (g.seen > 0 || g.t > WAIT + ONI_TUNE.grace) && (d < SEE_NEAR || (d < (g.seen ? SEE_STREET : ONI_TUNE.firstRange) && sn && sn === on));
       if (sees) { if (o.mode !== "chase") { g.seen++; flash("見つかった！", 1100); } o.mode = "chase"; o.last = nearestNode(g.x, g.y); o.lostT = 0; }
       else if (o.mode === "chase") { o.lostT += dt; if (o.lostT > 1.5) { o.mode = "go"; g.escapes++; flash("鬼をまいた！ +300", 1000); } }
       if (o.mode === "chase" && d < 18) { // 間近では道の線を離れてまっすぐ迫る
@@ -986,24 +1036,35 @@ function step(dt) {
         o.free[0] += fx / fl * VC * dt; o.free[1] += fy / fl * VC * dt;
       } else {
         if (o.free) { o.a = nearestNode(o.free[0], o.free[1]); o.b = null; o.prog = 0; o.free = null; }
-        moveOni(o, {chase: VC, go: VG, hunt: VH}[o.mode] || VH, dt);
+        moveOni(o, o.mode === "go" && !g.seen && ONI_TUNE.firstSlow ? VH : ({chase: VC, go: VG, hunt: VH}[o.mode] || VH), dt);
       }
     }
-    const d = dist(pp, where(o)); dmin = Math.min(dmin, d); if (o.mode === "chase" && !g.fx.stop) chased = true;
+    const d = dist(pp, where(o)); if (d < dmin) { dmin = d; nearO = where(o); } if (o.mode === "chase" && !g.fx.stop) chased = true;
   }
   if (g.t <= WAIT && g.t > WAIT - 3 && g.t - dt <= WAIT - 3) flash("鬼が動き出す", 1400);
   if (dmin < 2.2) return end("caught");
   if (g.t >= LIMIT) return end("timeout");
   const k = dmin < 55 ? Math.pow(1 - dmin / 55, 1.2) : 0;
-  $("vig").style.opacity = (k * 0.9).toFixed(3);
+  $("vig").style.opacity = (k * 0.55).toFixed(3);
+  // 鬼のいる方向の縁を強く赤くする（正面＝上、後ろ＝下、左右はそのまま）
+  const vd = $("vigDir");
+  if (k > 0 && nearO) { const a = Math.atan2(nearO[1] - g.y, nearO[0] - g.x) - g.yaw, X = 50 - 50 * Math.sin(a), Y = 50 - 50 * Math.cos(a);
+    vd.style.background = `radial-gradient(circle at ${X.toFixed(1)}% ${Y.toFixed(1)}%, rgba(255,30,20,.9) 0%, rgba(255,30,20,.35) 22%, transparent 48%)`; vd.style.opacity = Math.min(1, k * 1.3).toFixed(3); }
+  else vd.style.opacity = 0;
   AU.tension += ((chased ? 0.8 : 0) + k * 0.6 + (g.onis.length - 1) * 0.08 - AU.tension) * Math.min(1, dt * 1.5);
   AU.tension = Math.max(0, Math.min(1, AU.tension));
   if (k > 0) { const iv = 0.85 - k * 0.6; if (g.t - g.lastStep > iv) { g.lastStep = g.t; thump(0.12 + k * 0.6, 60); } }
   $("state").textContent = g.fx.stop ? "鬼が止まっている" : chased ? "追われている！" : k > 0 ? "近くに気配…" : "";
 }
 
+// ゴールまでの残りの道のり（いまいる道の両端のうち近い方を経由）
+function goalLeft(g) {
+  const p = [g.x, g.y];
+  if (g.road >= 0) { const [a, b] = D.edges[g.road]; return Math.min(g.dG[a] + dist(p, pos[a]), g.dG[b] + dist(p, pos[b])); }
+  const n = nearestNode(g.x, g.y); return g.dG[n] + dist(p, pos[n]);
+}
 function end(kind) {
-  const g = game; g.done = true; $("vig").style.opacity = 0; $("speed").style.opacity = 0; AU.tension = 0;
+  const g = game; g.done = true; $("vig").style.opacity = 0; $("vigDir").style.opacity = 0; $("speed").style.opacity = 0; AU.tension = 0;
   if (document.pointerLockElement) try { document.exitPointerLock(); } catch (_) {}
   const big = {clear: "CLEAR", caught: "捕まった", timeout: "時間切れ"}[kind];
   $("resBig").textContent = big; $("resBig").style.color = kind === "clear" ? "var(--sky)" : "var(--shu)";
@@ -1014,7 +1075,7 @@ function end(kind) {
   if (kind === "clear") {
     parts.push(["クリア", 1000], ["残り時間", Math.round(Math.max(0, LIMIT - g.t) * 10)], ["近道", Math.round(800 * Math.max(0, Math.min(1, 1 - (g.dist - g.c.L0) / g.c.L0)))]);
   } else {
-    const nn = nearestNode(g.x, g.y), prog = Math.max(0, Math.min(1, 1 - g.dG[nn] / g.c.L0));
+    const prog = Math.max(0, Math.min(1, 1 - goalLeft(g) / g.c.L0));
     parts.push([`ゴールへの前進 ${Math.round(prog * 100)}%`, Math.round(prog * 500)]);
   }
   parts.push([`逃げ切り ×${g.escapes}`, g.escapes * 300], ["小判・千両箱", g.coinPts]);
@@ -1024,7 +1085,7 @@ function end(kind) {
   if (isBest) { best[key] = {score, date: new Date().toISOString().slice(0, 10)}; try { localStorage.setItem("shijo-chase-best", JSON.stringify(best)); } catch (_) {} }
   $("resScore").innerHTML = `<b>${score.toLocaleString()}</b> 点${isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
   const rows = [...parts.map(([a, v]) => [a, `${v.toLocaleString()} 点`]), ["倍率", `×${mult.toFixed(2)}（難しさ${itemsOn ? "" : "・アイテムなし"}）`],
-    ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`]];
+    ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["ゴールまでの残り", kind === "clear" ? "0m" : `道のりで約${Math.round(goalLeft(g) / 10) * 10}m`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`]];
   $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
   renderBest();
   droneOff();
@@ -1056,8 +1117,6 @@ function hud() {
   for (const [a, b] of D.edges) { const A = pos[a], B = pos[b]; if (dist(A, pp) > 220 && dist(B, pp) > 220) continue;
     x.moveTo(R + (A[0]-pp[0]) * sc, R - (A[1]-pp[1]) * sc); x.lineTo(R + (B[0]-pp[0]) * sc, R - (B[1]-pp[1]) * sc); }
   x.stroke();
-  if (g.fx.navi) { const gx = R + (g.c.gx - pp[0]) * sc, gy = R - (g.c.gy - pp[1]) * sc, l = Math.hypot(gx - R, gy - R), lim = R - 14, f = l > lim ? lim / l : 1;
-    x.fillStyle = "#ffd23a"; x.beginPath(); x.arc(R + (gx - R) * f, R + (gy - R) * f, 9, 0, 7); x.fill(); }
   x.translate(R, R); x.rotate(-g.yaw + Math.PI / 2); x.fillStyle = "#3ad6ff";
   x.beginPath(); x.moveTo(0, -14); x.lineTo(9, 10); x.lineTo(0, 5); x.lineTo(-9, 10); x.closePath(); x.fill(); x.restore();
   x.fillStyle = "#f4f6fb"; x.font = "800 22px sans-serif"; x.textAlign = "center"; x.fillText("N", R, 26);
@@ -1082,7 +1141,12 @@ function frame(now) {
       const op = where(o), oy = o.free ? Math.atan2(g.y - op[1], g.x - op[0]) : o.b != null ? heading(o.a, o.b) : 0;
       m.position.set(op[0], 0, -op[1]); m.rotation.y = oy + Math.PI / 2;
       const stopped = !!g.fx.stop || g.t <= WAIT, sp = stopped ? 0 : {chase: VC, go: VG, hunt: VH}[o.mode] || VH;
-      animateOni(m, dt, sp, o.mode === "chase" && !stopped, stopped); });
+      animateOni(m, dt, sp, o.mode === "chase" && !stopped, stopped);
+      // 透けて見える姿：追われていれば 90m、そうでなければ 40m 以内で、近いほど濃く
+      const od = Math.hypot(op[0] - g.x, op[1] - g.y), R = o.mode === "chase" ? 90 : 40, xm = m.userData.xmat;
+      const want = !stopped && od < R ? 0.35 + 0.4 * (1 - od / R) : 0;
+      xm.opacity += (want - xm.opacity) * Math.min(1, dt * 4); xm.visible = xm.opacity > 0.01;
+      const xh = m.userData.xhalo; xh.material.opacity = xm.opacity * 0.9; xh.visible = xm.visible; });
     for (const k of g.coins) if (!k.got) k.mesh.rotation.y = g.t * 3;
     for (const it of g.items) if (!it.got) { it.mesh.rotation.y = g.t * 2; it.mesh.position.y = 1.4 + Math.sin(g.t * 3) * 0.2; }
     for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
