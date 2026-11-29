@@ -93,6 +93,8 @@ h1 b{color:var(--sky);font-weight:400}
 .set .lbl{min-width:7em;font-weight:800}
 .set small{display:block;opacity:.75;font-size:13px;width:100%}
 .backbtn{margin-bottom:16px;align-self:flex-start}
+.vol{flex:1 1 180px;max-width:300px;height:32px;accent-color:var(--sky);cursor:pointer}
+.set output{font:400 15px "Dela Gothic One";min-width:2.5em}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 </style>
 </head>
@@ -117,7 +119,7 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.2</span>
+  <span class="kari">仮タイトル・試作 v6.3</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -135,7 +137,9 @@ h1 b{color:var(--sky);font-weight:400}
   <div class="set">
     <div class="row2"><span class="lbl">アイテム</span><button class="tog" id="itemOn" aria-pressed="true">あり</button><button class="tog" id="itemOff" aria-pressed="false">なし</button><small>なしにすると、純粋に逃げ道だけで勝負するモードになります。</small></div>
     <div class="row2"><span class="lbl">BGM</span><button class="tog" id="bgmOn" aria-pressed="true">オン</button><button class="tog" id="bgmOff" aria-pressed="false">オフ</button><small>プレイ中も画面右上のボタンで切り替えられます。</small></div>
+    <div class="row2"><span class="lbl">BGM の音量</span><input type="range" class="vol" id="bgmVol" min="0" max="100" step="5" value="70" aria-label="BGM の音量"><output id="bgmVolT">70</output></div>
     <div class="row2"><span class="lbl">効果音</span><button class="tog" id="sfxOn" aria-pressed="true">オン</button><button class="tog" id="sfxOff" aria-pressed="false">オフ</button><small>足音・鬼の足音・アイテムの音。</small></div>
+    <div class="row2"><span class="lbl">効果音の音量</span><input type="range" class="vol" id="sfxVol" min="0" max="100" step="5" value="80" aria-label="効果音の音量"><output id="sfxVolT">80</output></div>
   </div>
   <p class="credit">設定はこの端末のブラウザに記憶されます。</p>
 </section>
@@ -147,7 +151,7 @@ h1 b{color:var(--sky);font-weight:400}
     <span><b>PC</b>：WASD／矢印キーで歩く。マウスのドラッグで見回す（画面をクリックするとマウスだけで見回せます。Escで解除）。Shift（または右下のボタン）でダッシュのオン／オフ。</span>
     <span><b>スマホ</b>：画面の左半分に指を置くとスティックが出て、倒した方向へ歩きます。右半分をドラッグで見回し。右下のボタンでダッシュのオン／オフ。</span>
     <span><b>ダッシュ</b>：オンの間はとても速いが、体力が減る。オフ（歩き）の間は体力が溜まる。体力が尽きると自動でオフになり、25%まで溜まるまでダッシュできない。鬼は歩きより少し速いので、ここぞで使う。</span>
-    <span><b>鬼</b>：6秒後に1体目が動き出し、40秒ごとに1体ずつ増える（最大4体）。近づくと足音と画面の赤みで分かり、BGMも速くなる。</span>
+    <span><b>鬼</b>：6秒後に1体目が動き出し、40秒ごとに1体ずつ増える（最大4体）。近づくと足音と画面の縁の赤み（鬼のいる方向が濃い）で分かる。追われると BGM が太鼓の入った速い曲に変わる。近くの鬼や追ってくる鬼は、建物越しに赤く透けて見える。</span>
     <span><b>アイテム</b>：光る札に触れると発動。ナビ（目的地の方向が8秒出る）／加速（6秒、ダッシュが速く体力が減らない）／回復（体力満タン）／鬼ストップ（6秒、全部の鬼が止まる）。設定で「なし」にもできる。</span>
     <span><b>スコア</b>：クリアすると 1000点＋残り時間（1秒10点）＋近道ボーナス（最短に近いほど最大800点）。鬼に見つかってから逃げ切るたびに 300点。小判は1枚100点、千両箱は500点（少し回り道の場所にもある）。最後にコースの難しさ（×1.0〜1.5）とアイテムなし（×1.2）の倍率がかかる。捕まっても、ゴールへどれだけ近づいたかで少し点が入る。自己ベストは端末に記憶される。</span>
     <span><b>ルール</b>：目的地（赤い鳥居の場所）に着けばクリア。鬼に捕まるか、時間切れで終わり。制限2分30秒。35秒たつと目的地までの直線距離が出る。「ランダム」は検証済みのコースから毎回ちがう組み合わせになる。</span>
@@ -201,7 +205,7 @@ function renderBest() {
 }
 function show(id) { SCREENS.forEach(k => $(k).classList.toggle("on", k === id)); $("hud").style.display = id ? "none" : "block"; }
 let saved = {}; try { saved = JSON.parse(localStorage.getItem("shijo-chase-settings") || "{}"); } catch (_) {}
-function save() { try { localStorage.setItem("shijo-chase-settings", JSON.stringify({items: itemsOn, bgm: AU.bgm, sfx: AU.sfxOn})); } catch (_) {} }
+function save() { try { localStorage.setItem("shijo-chase-settings", JSON.stringify({items: itemsOn, bgm: AU.bgm, sfx: AU.sfxOn, bgmVol: AU.bgmVol, sfxVol: AU.sfxVol})); } catch (_) {} }
 const heading = (a, b) => Math.atan2(pos[b][1]-pos[a][1], pos[b][0]-pos[a][0]);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -241,8 +245,9 @@ function nearestNode(x, y) { let best = -1, bd = 1e9; for (const r of [1, 3]) { 
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
   const t = new THREE.CanvasTexture(c); if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
-  t.anisotropy = 4; return t;
+  t.anisotropy = MAXANI; return t;
 }
+let MAXANI = 4;   // buildWorld でレンダラーの最大値（8 まで）に上げる
 const rnd = (a, b) => a + Math.random() * (b - a);
 // ビルの外壁：1タイル＝横4窓×縦4階（12m×13.6m）。点灯している窓だけ光らせる別マスクも作る
 function facadeTex() {
@@ -261,17 +266,61 @@ function facadeTex() {
   };
   return {map: canvasTex(256, 256, draw(false), true), glow: canvasTex(256, 256, draw(true), true)};
 }
-// 町家の表（1タイル＝間口3m、高さは建物全体）：1階は格子、2階は虫籠窓、上に庇
+// 町家の表（1タイル＝間口3m、高さは建物全体）。v6.3：4通りを横に並べ、建物ごとにシェーダーで選ぶ
+//  0 格子（虫籠窓）  1 弁柄の格子と暖簾  2 1階がガラス戸の店（改装した町家）  3 板張りと格子窓
 function machiyaTex() {
-  return canvasTex(128, 256, (g, W, H) => {
-    g.fillStyle = "#3b2a1d"; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#d9d2c2"; g.fillRect(0, 20, W, 86);                          // 2階の漆喰
-    g.fillStyle = "#2a1d13"; for (let x = 18; x < W - 10; x += 12) g.fillRect(x, 40, 6, 46);   // 虫籠窓
-    g.fillStyle = "#4a4a4a"; g.fillRect(0, 106, W, 14);                        // 一階の庇（瓦）
-    g.fillStyle = "#6b4a2e"; g.fillRect(0, 120, W, 136);                       // 1階の格子
-    g.fillStyle = "#2f2016"; for (let x = 2; x < W; x += 7) g.fillRect(x, 124, 3, 130);
-    if (Math.random() < 0.5) { g.fillStyle = "rgba(255,190,110,.55)"; g.fillRect(14, 150, 40, 90); }   // 奥の灯り
+  return canvasTex(512, 256, (g, W, H) => {
+    const w = 128;
+    for (let k = 0; k < 4; k++) { const X = k * w;
+      const wood = ["#3b2a1d", "#4a1f17", "#3b2a1d", "#2e2119"][k], latt = ["#6b4a2e", "#7a2e1f", "#6b4a2e", "#5a4330"][k];
+      g.fillStyle = wood; g.fillRect(X, 0, w, H);
+      if (k === 3) { g.fillStyle = "#4a3828"; for (let y = 22; y < 104; y += 6) g.fillRect(X, y, w, 3); g.fillStyle = "#2a1d13"; g.fillRect(X + 40, 40, 48, 40); g.fillStyle = "#5a4330"; for (let x = 42; x < 88; x += 8) g.fillRect(X + x, 40, 3, 40); }
+      else { g.fillStyle = k === 1 ? "#d8c9b0" : "#d9d2c2"; g.fillRect(X, 20, w, 86);                        // 2階の漆喰
+        g.fillStyle = "#2a1d13"; if (k === 2) { g.fillRect(X + 24, 44, 34, 34); g.fillRect(X + 70, 44, 34, 34); } else for (let x = 18; x < w - 10; x += 12) g.fillRect(X + x, 40, 6, 46); }
+      g.fillStyle = "#4a4a4a"; g.fillRect(X, 106, w, 14);                                               // 1階の庇（瓦）
+      if (k === 2) { g.fillStyle = "#2c2a26"; g.fillRect(X, 120, w, 136); g.fillStyle = "rgba(255,214,150,.75)"; g.fillRect(X + 8, 130, w - 16, 112); g.fillStyle = "#2c2a26"; g.fillRect(X + w / 2 - 2, 130, 4, 112); }
+      else { g.fillStyle = latt; g.fillRect(X, 120, w, 136); g.fillStyle = "#24180f"; for (let x = 2; x < w; x += (k === 1 ? 9 : 7)) g.fillRect(X + x, 124, 3, 130);
+        if (k === 1) { g.fillStyle = "#1d2a4a"; g.fillRect(X + 34, 122, 60, 46); g.fillStyle = "#e8e0d0"; g.fillRect(X + 62, 122, 3, 46); }
+        if (k !== 3 && Math.random() < 0.6) { g.fillStyle = "rgba(255,190,110,.5)"; g.fillRect(X + 14, 168, 40, 76); } }
+    }
   }, true);
+}
+// 町家の表の4通りを建物ごとに選ぶ（頂点色から建物ごとの番号を作る）
+function machiyaPatch(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
+  vec3 sdm = floor( vColor.rgb * 255.0 + 0.5 );
+  float vari = floor( fract( dot( sdm, vec3( 0.1031, 0.1173, 0.0973 ) ) * 7.77 ) * 4.0 );
+  vec4 texelColor = mapTexelToLinear( texture2D( map, vec2( ( fract( vUv.x ) + vari ) * 0.25, vUv.y ) ) );
+  diffuseColor *= texelColor;`);
+  };
+  return mat;
+}
+// 今どきの低い家・町家の側面：モルタルの壁に小さな窓（1タイル＝3m×1階）
+function houseTex() {
+  const draw = mask => (g, W, H) => {
+    g.fillStyle = mask ? "#000" : "#d4cfc4"; g.fillRect(0, 0, W, H);
+    if (!mask) { for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(60,50,40,${Math.random() * 0.06})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+      g.fillStyle = "#b8b2a6"; g.fillRect(0, H - 8, W, 8); }
+    if (mask) { g.fillStyle = "#fff"; g.fillRect(40, 32, 50, 46); return; }
+    g.fillStyle = "#2a3040"; g.fillRect(38, 30, 54, 50); g.fillStyle = "#8a8a86"; g.fillRect(38, 30, 54, 3); g.fillRect(64, 30, 2, 50);
+  };
+  return {map: canvasTex(128, 128, draw(false), true), glow: canvasTex(128, 128, draw(true), true)};
+}
+// 目印の建物（百貨店・銀行）：石張りに縦長の窓（1タイル＝窓4列×4階）
+function stoneTex() {
+  const draw = mask => (g, W, H) => {
+    const c = W / 4;
+    g.fillStyle = mask ? "#000" : "#e2d8c4"; g.fillRect(0, 0, W, H);
+    if (!mask) { g.strokeStyle = "rgba(120,105,85,.35)"; g.lineWidth = 1; for (let y = 0; y < H; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+      for (let y = 0; y < H; y += 16) for (let x = (y / 16) % 2 ? 0 : 20; x < W; x += 40) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) {
+      const x = k * c + 22, y = r * c + 12, w = c - 44, h = c - 26;
+      if (mask) { g.fillStyle = "#fff"; g.fillRect(x + 2, y + 2, w - 4, h - 4); continue; }
+      g.fillStyle = "#2a2f3a"; g.fillRect(x, y, w, h); g.fillStyle = "#b9ab90"; g.fillRect(x - 4, y + h, w + 8, 6); g.fillRect(x + w / 2 - 2, y, 4, h);
+    }
+  };
+  return {map: canvasTex(256, 256, draw(false), true), glow: canvasTex(256, 256, draw(true), true)};
 }
 const plasterTex = () => canvasTex(64, 64, (g, W, H) => { g.fillStyle = "#cfc8b8"; g.fillRect(0, 0, W, H); for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(80,60,40,${Math.random() * 0.08})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); } }, true);
 const roofTex = () => canvasTex(64, 64, (g, W, H) => { g.fillStyle = "#3c3f44"; g.fillRect(0, 0, W, H); g.fillStyle = "#2a2c30"; for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 3, H); g.fillStyle = "#4a4e54"; for (let y = 0; y < H; y += 16) g.fillRect(0, y, W, 2); }, true);
@@ -280,7 +329,7 @@ const shopTex = () => canvasTex(256, 64, (g, W, H) => {
     if (kind < 0.25) { g.fillStyle = "#6e7480"; g.fillRect(x, 0, 64, H); g.fillStyle = "#5a606b"; for (let y = 4; y < H; y += 5) g.fillRect(x, y, 64, 2); }   // シャッター
     else { const c = ["#ffe6b0", "#fff6e0", "#cfe8ff", "#ffd0c0"][(Math.random() * 4) | 0]; g.fillStyle = c; g.fillRect(x, 0, 64, H); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 30, 6, 4, H - 6); g.fillStyle = ["#b3261e", "#1d4e89", "#2d6a3e", "#222"][(Math.random() * 4) | 0]; g.fillRect(x, 0, 64, 12); } }
 }, true);
-const asphaltTex = () => canvasTex(256, 256, (g, W, H) => { g.fillStyle = "#3a3d44"; g.fillRect(0, 0, W, H); for (let i = 0; i < 5000; i++) { const v = (Math.random() * 40) | 0; g.fillStyle = `rgba(${90 + v},${92 + v},${98 + v},${Math.random() * 0.25})`; g.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5); } g.strokeStyle = "rgba(20,20,24,.5)"; g.lineWidth = 1; for (let i = 0; i < 6; i++) { g.beginPath(); let x = Math.random() * W, y = Math.random() * H; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rnd(-20, 20); y += rnd(-20, 20); g.lineTo(x, y); } g.stroke(); } }, true);
+const asphaltTex = () => canvasTex(256, 256, (g, W, H) => { g.fillStyle = "#3b3e45"; g.fillRect(0, 0, W, H); for (let i = 0; i < 9000; i++) { const v = (Math.random() * 30) | 0; g.fillStyle = `rgba(${80 + v},${82 + v},${88 + v},${Math.random() * 0.12})`; g.fillRect(Math.random() * W, Math.random() * H, 1, 1); } g.strokeStyle = "rgba(25,25,30,.25)"; g.lineWidth = 1; for (let i = 0; i < 2; i++) { g.beginPath(); let x = Math.random() * W, y = Math.random() * H; g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += rnd(-16, 16); y += rnd(-16, 16); g.lineTo(x, y); } g.stroke(); } }, true);
 const pavingTex = () => canvasTex(128, 128, (g, W, H) => { g.fillStyle = "#77736b"; g.fillRect(0, 0, W, H); g.strokeStyle = "#5f5b54"; g.lineWidth = 2; for (let x = 0; x <= W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y <= H; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } }, true);
 const stripeTex = () => canvasTex(64, 64, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = "rgba(235,235,230,.92)"; for (let x = 0; x < W; x += 16) g.fillRect(x, 0, 9, H); });
 const dashTex = () => canvasTex(16, 64, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = "rgba(240,240,235,.9)"; g.fillRect(0, 0, W, 34); }, true);
@@ -288,7 +337,10 @@ const dashTex = () => canvasTex(16, 64, (g, W, H) => { g.clearRect(0, 0, W, H); 
 // 頂点バッファに四角形・三角形を積むための小さな道具
 // c は次に積む三角形の色味（r, g, b）と窓明かりの割合（0〜255）。PLATEAU と同じ外壁の素材を使えるように頂点に持たせる
 function Buf() { this.p = []; this.n = []; this.u = []; this.cl = []; this.c = [255, 255, 255, 90]; }
-Buf.prototype.tri = function (a, b, c, na, ua, ub, uc) { this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { this.n.push(...na); this.cl.push(...this.c); } this.u.push(...ua, ...ub, ...uc); };
+Buf.prototype.tri = function (a, b, c, na, ua, ub, uc) {
+  // 上向きの面（路面など）は、表が上を向く順に並べ直す（裏向きだと両面描画で法線が下を向き、真っ暗に見えていた）
+  if (Math.abs(na[1]) === 1 && ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) * na[1] < 0) { [b, c] = [c, b]; [ub, uc] = [uc, ub]; }
+  this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) { this.n.push(...na); this.cl.push(...this.c); } this.u.push(...ua, ...ub, ...uc); };
 Buf.prototype.mesh = function (mat) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
@@ -433,11 +485,14 @@ function plateauMats() {
   const office = litPatch(new THREE.MeshLambertMaterial({map: O.map, emissive: 0xffffff, emissiveMap: O.glow, emissiveIntensity: 1.0, vertexColors: true, side: DS}), [4, 4], 0);
   const apt = litPatch(new THREE.MeshLambertMaterial({map: A.map, emissive: 0xffffff, emissiveMap: A.glow, emissiveIntensity: 0.9, vertexColors: true, side: DS}), [2, 4], 0);
   const shop = litPatch(new THREE.MeshLambertMaterial({map: S, emissive: 0xffffff, emissiveMap: S, emissiveIntensity: 0.8, vertexColors: true, side: DS}), [4, 1], 0.12);
-  const mach = new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04, vertexColors: true, side: DS});
+  const mach = machiyaPatch(new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04, vertexColors: true, side: DS}));
+  const Hs = houseTex(), St = stoneTex();
+  const house = litPatch(new THREE.MeshLambertMaterial({map: Hs.map, emissive: 0xffffff, emissiveMap: Hs.glow, emissiveIntensity: 0.85, vertexColors: true, side: DS}), [1, 1], 0);
+  const stone = litPatch(new THREE.MeshLambertMaterial({map: St.map, emissive: 0xffffff, emissiveMap: St.glow, emissiveIntensity: 0.9, vertexColors: true, side: DS}), [4, 4], 0.05);
   const temple = new THREE.MeshLambertMaterial({map: plasterTex(), color: 0x8a6a50, vertexColors: true, side: DS});
   const roof = new THREE.MeshLambertMaterial({map: roofTex(), vertexColors: true, side: DS});
   const top = new THREE.MeshLambertMaterial({color: 0x55585e, vertexColors: true, side: DS});
-  return [office, mach, temple, roof, top, apt, shop];   // group 0〜6 の順（export_plateau.py と同じ）
+  return [office, mach, temple, roof, top, apt, shop, house, stone];   // group 0〜8 の順（export_plateau.py と同じ）
 }
 function plateauChunkMesh(buf, i, j) {
   const dv = new DataView(buf), C = PL.idx.chunk, ox = (i + 0.5) * C, oy = (j + 0.5) * C, grp = new THREE.Group();
@@ -489,6 +544,7 @@ function plateauStart(fallback) {
 }
 // 地面：地理院タイル（全国最新写真（シームレス））を実行時に読み込む（同梱はしない）。読めなければ暗い地面のまま
 const LAT0 = 35.0035, LON0 = 135.762, MXm = 111320 * Math.cos(LAT0 * Math.PI / 180), MYm = 110574;
+const AER = {ok: false, cv: null, px: null};
 function buildAerial(scene, ground) {
   const Z = 17, xs = pos.map(p => p[0]), ys = pos.map(p => p[1]);
   const X0 = Math.min(...xs) - 120, X1 = Math.max(...xs) + 120, Y0 = Math.min(...ys) - 120, Y1 = Math.max(...ys) + 120;
@@ -511,9 +567,22 @@ function buildAerial(scene, ground) {
   for (let b = 0; b < SEG; b++) for (let a = 0; a < SEG; a++) { const i = b * (SEG + 1) + a; idx.push(i, i + 1, i + SEG + 2, i, i + SEG + 2, i + SEG + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   // 夜の場面なので、昼の写真を暗い青に寄せて使う
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({map: tex, color: 0x9aa3c4}));
+  // v6.3：写真は 1画素が約1.2m で、足元で見ると荒れて見えるので、カメラから 30〜80m で路面の模様から写真に切り替える
+  const nearT = asphaltTex(), mat = new THREE.MeshLambertMaterial({map: tex, color: 0x9aa3c4});
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.nearMap = {value: nearT};
+    sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vWp = (modelMatrix * vec4(position, 1.0)).xyz;");
+    sh.fragmentShader = "uniform sampler2D nearMap;\nvarying vec3 vWp;\n" + sh.fragmentShader.replace("#include <map_fragment>", `
+  vec4 texelColor = mapTexelToLinear( texture2D( map, vUv ) );
+  vec4 nearC = mapTexelToLinear( texture2D( nearMap, vWp.xz / 12.0 ) ) * vec4( 1.05, 1.05, 1.0, 1.0 );
+  float farF = smoothstep( 30.0, 80.0, distance( vWp.xz, cameraPosition.xz ) );
+  diffuseColor *= mix( nearC, texelColor, farF );`);
+  };
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = 0.005; let got = 0, pend = 0;
-  const done = () => { if (++got === 1) { scene.add(mesh); STREET_MATS[0].opacity = 0.45; STREET_MATS[1].opacity = 0.6; } clearTimeout(pend); pend = setTimeout(() => tex.needsUpdate = true, 120); };
+  const done = () => { if (++got === 1) { scene.add(mesh); AER.ok = true; } clearTimeout(pend); pend = setTimeout(() => tex.needsUpdate = true, 120); };
+  // ミニマップ用：世界座標 → 写真の画素
+  AER.cv = cv; AER.px = (x, y) => { const [la, lo] = ll(x, y), t = tf(la, lo); return [(t[0] - tx0) * S, (t[1] - ty0) * S]; };
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const im = new Image(); im.crossOrigin = "anonymous";
     im.onload = () => { g2.drawImage(im, (tx - tx0) * S, (ty - ty0) * S); done(); };
@@ -524,6 +593,7 @@ function buildAerial(scene, ground) {
 }
 
 const STREET_MATS = [];
+const SIDEWALK = {11: 4.5, 9: 5.0, 6: 2.4};   // 大通りの歩道の幅（m）。片側の幅 h ごと
 function buildStreets(scene) {
   // 路面：車道はアスファルト、歩道（footway）は石畳。uv は世界座標（m）から
   const road = new Buf(), walk = new Buf();
@@ -535,10 +605,18 @@ function buildStreets(scene) {
     const buf = h === 1 ? walk : road;
     buf.tri(V(0), V(2), V(1), [0, 1, 0], Uv(0), Uv(2), Uv(1)); buf.tri(V(0), V(3), V(2), [0, 1, 0], Uv(0), Uv(3), Uv(2));
   });
-  // 航空写真が読めたら半透明にして、写真の路面（横断歩道・標示など）を透かす。
-  // 帯の重なりで濃くならないよう、同じ高さには一度しか描かない（LessDepth）
-  STREET_MATS.push(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide, transparent: true, depthFunc: THREE.LessDepth}), new THREE.MeshLambertMaterial({map: pavingTex(), side: THREE.DoubleSide, transparent: true, depthFunc: THREE.LessDepth}));
-  scene.add(road.mesh(STREET_MATS[0])); scene.add(walk.mesh(STREET_MATS[1]));
+  // v6.3：路面は不透明（足元は路面の模様。航空写真は遠景とミニマップだけ）。同じ高さには一度しか描かない（LessDepth）
+  // 大通り（片側 6m 以上）の両端は歩道として石畳の帯を重ねる
+  const side = new Buf();
+  D.edges.forEach(([a, b, nm, h]) => {
+    if (h < 6) return; const sw = SIDEWALK[h] || 3, [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, o1 = h + 0.8 - sw, o2 = h + 0.8;
+    for (const sd of [1, -1]) { const P = (t, o) => [x1 + ux * t + nx * o * sd, y1 + uy * t + ny * o * sd], q = [P(0, o1), P(L, o1), P(L, o2), P(0, o2)];
+      const V = k => [q[k][0], 0.035, -q[k][1]], Uv = k => [q[k][0] / 8, q[k][1] / 8];
+      side.tri(V(0), V(1), V(2), [0, 1, 0], Uv(0), Uv(1), Uv(2)); side.tri(V(0), V(2), V(3), [0, 1, 0], Uv(0), Uv(2), Uv(3)); }
+  });
+  STREET_MATS.push(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide, depthFunc: THREE.LessDepth}), new THREE.MeshLambertMaterial({map: pavingTex(), color: 0xa9abb4, side: THREE.DoubleSide, depthFunc: THREE.LessDepth}));
+  scene.add(road.mesh(STREET_MATS[0])); scene.add(walk.mesh(STREET_MATS[1])); scene.add(side.mesh(STREET_MATS[1]));
   // 大通りの白線：中央の破線と、両端の実線
   const dash = new Buf(), edge = new Buf();
   D.edges.forEach(([a, b, nm, h]) => {
@@ -549,7 +627,7 @@ function buildStreets(scene) {
       const A = p(3), Bp = p(L - 3), Q = [[A[0] + nx * wd, A[1] + ny * wd], [A[0] - nx * wd, A[1] - ny * wd], [Bp[0] - nx * wd, Bp[1] - ny * wd], [Bp[0] + nx * wd, Bp[1] + ny * wd]];
       const V = k => [Q[k][0], 0.045, -Q[k][1]], ev = (L - 6) / vrep;
       buf.tri(V(0), V(2), V(1), [0, 1, 0], [0, 0], [1, ev], [1, 0]); buf.tri(V(0), V(3), V(2), [0, 1, 0], [0, 0], [0, ev], [1, ev]); };
-    strip(dash, 0, 0.08, 6); strip(edge, h - 0.4, 0.08, 1); strip(edge, -(h - 0.4), 0.08, 1);
+    const cb = h + 0.8 - (SIDEWALK[h] || 3) - 0.4; strip(dash, 0, 0.08, 6); strip(edge, cb, 0.08, 1); strip(edge, -cb, 0.08, 1);
   });
   scene.add(dash.mesh(new THREE.MeshBasicMaterial({map: dashTex(), transparent: true, depthWrite: false})));
   scene.add(edge.mesh(new THREE.MeshBasicMaterial({color: 0xe8e8e2})));
@@ -574,7 +652,7 @@ function buildStreets(scene) {
     for (const [hh, off] of [[9.1, 0.6], [9.1, -0.6], [8.4, 0]]) { const a = D.poles[i][2] + Math.PI / 2, ox = Math.cos(a) * off, oy = Math.sin(a) * off, mx = (x1 + x2) / 2 + ox, my = (y1 + y2) / 2 + oy;
       wv.push(x1 + ox, hh, -(y1 + oy), mx, hh - 0.5, -my, mx, hh - 0.5, -my, x2 + ox, hh, -(y2 + oy)); } }
   const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wv, 3));
-  scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({color: 0x15161a})));
+  scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({color: 0x3a3c44, transparent: true, opacity: 0.7})));
   // 街灯（大通り）：柱＋灯り
   const lamps = []; D.edges.forEach(([a, b, nm, h]) => { if (h < 6) return; const L = dist(pos[a], pos[b]); for (let s = 0; s < L; s += 26) { const f = s / L, ux = (pos[b][0] - pos[a][0]) / (L || 1), uy = (pos[b][1] - pos[a][1]) / (L || 1); lamps.push([pos[a][0] + (pos[b][0] - pos[a][0]) * f - uy * (h + 0.3), pos[a][1] + (pos[b][1] - pos[a][1]) * f + ux * (h + 0.3)]); } });
   const lp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), new THREE.MeshLambertMaterial({color: 0x3c3f45}), lamps.length);
@@ -587,28 +665,19 @@ function buildStreets(scene) {
   e.set(-Math.PI / 2, 0, 0); q.setFromEuler(e); lamps.forEach(([x, y], i) => { m.compose(new THREE.Vector3(x, 0.06, -y), q, new THREE.Vector3(1, 1, 1)); pm.setMatrixAt(i, m); }); scene.add(pm);
 }
 
-// 袖看板（大通り沿いの実在の店名を縦書きで）。ゴールの答えになるものは start() で隠す
-let kanbans = [];
-function buildKanban(scene) {
-  const pal = [["#b3261e", "#fff"], ["#1d3e6e", "#fff"], ["#f2efe6", "#1a1a1a"], ["#1b5e3a", "#fff"], ["#f6c443", "#1a1a1a"], ["#111", "#ffd23a"]];
-  for (const [x, y, ang, text] of D.kanban) {
-    const [bg, fg] = pal[(Math.random() * pal.length) | 0], chars = [...text].slice(0, 7);
-    const tex = canvasTex(64, 256, (g, W, H) => { g.fillStyle = bg; g.fillRect(0, 0, W, H); g.strokeStyle = fg; g.lineWidth = 3; g.strokeRect(4, 4, W - 8, H - 8);
-      g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; const fs = Math.min(40, 230 / Math.max(1, chars.length)); g.font = `800 ${fs}px "M PLUS 1p", sans-serif`;
-      chars.forEach((ch, i) => g.fillText(ch, W / 2, 14 + fs / 2 + i * fs * 1.02)); });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.4), new THREE.MeshBasicMaterial({map: tex, side: THREE.DoubleSide, fog: true}));
-    mesh.position.set(x, 6.2, -y); mesh.rotation.y = ang;       // 面が道の向きを向く（行き交う人から読める）
-    scene.add(mesh); kanbans.push({mesh, text});
-  }
-}
-
+const SKY = new THREE.Group();
 function buildSky(scene) {
   const tex = canvasTex(8, 256, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#04060f"); gr.addColorStop(0.55, "#101a3a"); gr.addColorStop(0.8, "#2a2148"); gr.addColorStop(1, "#3a2a40"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#fff"; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * W, Math.random() * H * 0.5, 1, 1); });
+ });
+  // 星は点で描く（v6.2 までは幅 8 画素の空の絵に1画素の星を描いていて、球に巻くと横に長い弧に伸びて見えていた）
+  const sp = []; for (let i = 0; i < 260; i++) { const a = Math.random() * 6.283, e = 0.12 + Math.random() * 1.3; sp.push(Math.cos(a) * Math.cos(e) * 360, Math.sin(e) * 360, Math.sin(a) * Math.cos(e) * 360); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({color: 0xcfd8ff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false}));
+  stars.renderOrder = -9; SKY.add(stars);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide, fog: false, depthWrite: false}));
-  scene.add(sky);
+  sky.renderOrder = -10; SKY.add(sky); scene.add(SKY);
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({map: canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 10, 32, 32, 32); gr.addColorStop(0, "#fffbe8"); gr.addColorStop(0.45, "rgba(255,248,220,.9)"); gr.addColorStop(1, "rgba(255,248,220,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }), fog: false, depthWrite: false}));
-  moon.scale.set(40, 40, 1); moon.position.set(-200, 210, -120); scene.add(moon);
+  moon.scale.set(40, 40, 1); moon.position.set(-200, 210, -120); SKY.add(moon);
 }
 
 // ---- 鬼：写実寄りの昔話の鬼（赤い肌、角、牙、虎柄の腰布、金棒）。部品は共有して4体ぶん作る ----
@@ -621,7 +690,7 @@ function oniParts() {
   ONI_PARTS = {
     skin, tiger: new THREE.MeshLambertMaterial({map: tiger, side: THREE.DoubleSide}),
     ivory: new THREE.MeshLambertMaterial({color: 0xf0e6cf}), hair: new THREE.MeshLambertMaterial({color: 0x15100c}),
-    iron: new THREE.MeshLambertMaterial({color: 0x2b2d31}), eye: new THREE.MeshBasicMaterial({color: 0xffe14a}),
+    iron: new THREE.MeshLambertMaterial({color: 0x2b2d31}), eye: new THREE.MeshBasicMaterial({color: 0xffe14a, fog: false}),
     // 胴：胸が厚く腰が締まった形を回転体で作り、前後に少しつぶす
     torso: new THREE.LatheGeometry([[0.01, 0], [0.30, 0.02], [0.33, 0.18], [0.31, 0.32], [0.38, 0.50], [0.44, 0.66], [0.42, 0.78], [0.25, 0.88], [0.12, 0.92]].map(([r, y]) => new THREE.Vector2(r, y)), 16),
     head: new THREE.SphereGeometry(0.24, 16, 12), jaw: new THREE.BoxGeometry(0.30, 0.13, 0.22), brow: new THREE.BoxGeometry(0.34, 0.06, 0.08),
@@ -670,7 +739,7 @@ function makeOni() {
   // 暗い路地でも見つけられるよう、ほのかな赤い気配だけ残す
   const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32);
   gr.addColorStop(0, "rgba(255,50,20,.45)"); gr.addColorStop(1, "rgba(255,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthWrite: false, transparent: true})); halo.scale.set(3.2, 3.2, 1); halo.position.y = 1.9; root.add(halo);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthWrite: false, transparent: true, fog: false})); halo.scale.set(3.6, 3.6, 1); halo.position.y = 1.9; root.add(halo);
   const glow = new THREE.PointLight(0xff3a18, 1.4, 16); glow.position.set(0, 2.2, 0.6); root.add(glow);
   root.scale.setScalar(1.15);
   // 建物越しに透けて見える赤い姿（近づいたとき・追われているときだけ濃くする）。部品の子にして動きに追従させる
@@ -680,7 +749,7 @@ function makeOni() {
   // 建物越しにも見える赤いにじみ（透けた姿と同じ濃さで出す）
   const xhalo = new THREE.Sprite(new THREE.SpriteMaterial({map: halo.material.map, color: 0xff5030, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false}));
   xhalo.scale.set(5, 5, 1); xhalo.position.y = 1.4; xhalo.renderOrder = 19; root.add(xhalo);
-  root.userData = {body, torso, head, L, R, LL, RL, club, phase: Math.random() * 6, xmat, xhalo};
+  root.userData = {body, torso, head, L, R, LL, RL, club, phase: Math.random() * 6, xmat, xhalo, halo};
   return root;
 }
 // 走り・追跡・停止のアニメーション。speed は m/s、chase で金棒を振り上げる
@@ -698,9 +767,175 @@ function animateOni(m, dt, speed, chase, stopped) {
   u.head.rotation.x = -u.torso.rotation.x * 0.7;
 }
 
+// ===== v6.3：その土地の人が「ここだ」と分かる目印（game/real.json。sim/export_real.py が書き出す） =====
+// 看板の文字は、数枚の大きな絵（アトラス）にまとめて描き、看板ごとの描画命令を増やさない（スマホで重くしない）
+const SG = {items: [], pages: [], meshes: [], hidden: () => false};
+const SIGN_FONT = '"M PLUS 1p", "Hiragino Sans", "Yu Gothic", sans-serif';
+// 看板を1枚登録する。px＝絵の大きさ、quads＝置き場所 [{x, y, z, ang, w, h}]（ang は面が向く方向、w×h は m）
+function addSign(text, px, draw, quads) { SG.items.push({text, px, draw, quads}); }
+function fitText(g, t, maxW, size, weight) { let fs = size; g.font = `${weight} ${fs}px ${SIGN_FONT}`; while (fs > 8 && g.measureText(t).width > maxW) { fs -= 1; g.font = `${weight} ${fs}px ${SIGN_FONT}`; } return fs; }
+// 横書きの看板の描き方（店・銀行・駅など）
+function boardDraw(bg, fg, band) {
+  return (text, sub) => (g, x, y, w, h) => {
+    g.fillStyle = bg; g.fillRect(x, y, w, h);
+    if (band) { g.fillStyle = band; g.fillRect(x, y, Math.round(h * 0.28), h); }
+    g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
+    const ox = band ? h * 0.14 : 0;
+    if (sub) { fitText(g, text, w - 12 - ox * 2, Math.round(h * 0.5), 800); g.fillText(text, x + w / 2 + ox, y + h * 0.38);
+      fitText(g, sub, w - 12 - ox * 2, Math.round(h * 0.24), 500); g.fillText(sub, x + w / 2 + ox, y + h * 0.78); }
+    else { fitText(g, text, w - 10 - ox * 2, Math.round(h * 0.66), 800); g.fillText(text, x + w / 2 + ox, y + h * 0.54); }
+  };
+}
+// 縦書きの看板（袖看板・寺社の札・百貨店の大きな名前）
+function vertDraw(bg, fg, edge) {
+  return text => (g, x, y, w, h) => {
+    const ch = [...text].slice(0, 8); g.fillStyle = bg; g.fillRect(x, y, w, h);
+    if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(2, w * 0.05); g.strokeRect(x + 3, y + 3, w - 6, h - 6); }
+    g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
+    const fs = Math.min(w * 0.72, (h - 12) / Math.max(1, ch.length)); g.font = `800 ${fs}px ${SIGN_FONT}`;
+    ch.forEach((c, i) => g.fillText(c, x + w / 2, y + 6 + fs / 2 + i * fs * 1.0 + ((h - 12) - fs * ch.length) / 2));
+  };
+}
+// アトラスに詰める（棚詰め）。ページは 2048×2048 まで
+function packSigns() {
+  const S = Math.min(2048, ren.capabilities.maxTextureSize); let page = null, cx = 0, cy = 0, rowH = 0;
+  const newPage = () => { const c = document.createElement("canvas"); c.width = c.height = S; page = {c, g: c.getContext("2d")}; SG.pages.push(page); cx = cy = rowH = 0; };
+  const order = SG.items.slice().sort((a, b) => b.px[1] - a.px[1]);
+  for (const it of order) {
+    const [w, h] = it.px;
+    if (!page) newPage();
+    if (cx + w > S) { cx = 0; cy += rowH + 2; rowH = 0; }
+    if (cy + h > S) newPage();
+    it.page = SG.pages.indexOf(page); it.uv = [cx / S, 1 - (cy + h) / S, (cx + w) / S, 1 - cy / S];
+    try { it.draw(page.g, cx, cy, w, h); } catch (_) {}
+    cx += w + 2; rowH = Math.max(rowH, h);
+  }
+  SG.pages.forEach(p => { p.tex = new THREE.CanvasTexture(p.c); p.tex.anisotropy = MAXANI;
+    p.mat = new THREE.MeshBasicMaterial({map: p.tex, color: 0xe6e6e6, side: THREE.FrontSide}); });
+}
+// 看板の面を組み立てる。hidden(text) が true の看板（ゴールの答えになるもの）は入れない。コースを始めるたびに作り直す
+function buildSignMeshes() {
+  SG.meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); SG.meshes = [];
+  const per = SG.pages.map(() => ({p: [], u: [], i: []}));
+  for (const it of SG.items) {
+    if (it.page == null || SG.hidden(it.text)) continue;
+    const b = per[it.page], [u0, v0, u1, v1] = it.uv;
+    for (const q of it.quads) {
+      // 面の向き ang（世界の x,y 平面）。右方向は ang−90°
+      const nx = Math.cos(q.ang), ny = Math.sin(q.ang), rx = ny, ry = -nx, hw = q.w / 2, z0 = q.z, z1 = q.z + q.h, n0 = b.p.length / 3;
+      const P = (s, z) => [q.x + nx * 0.02 - rx * s, z, -(q.y + ny * 0.02 - ry * s)];
+      for (const v of [P(-hw, z0), P(hw, z0), P(hw, z1), P(-hw, z1)]) b.p.push(...v);
+      b.u.push(u0, v0, u1, v0, u1, v1, u0, v1); b.i.push(n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3);
+    }
+  }
+  per.forEach((b, k) => { if (!b.i.length) return; const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, SG.pages[k].mat); scene.add(m); SG.meshes.push(m); });
+}
+// 一番近い道（中心線の点・向き・片側の幅）
+function nearestRoad(x, y) {
+  let best = null; for (const i of new Set(near(x, y, egrid, 2))) { const [a, b, , h] = D.edges[i], A = pos[a], B = pos[b];
+    const dx = B[0] - A[0], dy = B[1] - A[1], t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const qx = A[0] + dx * t, qy = A[1] + dy * t, d = Math.hypot(x - qx, y - qy); if (!best || d < best.d) best = {d, qx, qy, ang: Math.atan2(dy, dx), h}; }
+  return best;
+}
+const SHOP_STYLE = {
+  food: [["#1d2a4a", "#f4efe2"], ["#3a1d14", "#f6e7c8"], ["#f2ece0", "#2a1a10"], ["#7a1e14", "#fff3df"]],
+  shop: [["#f4f4f0", "#1a1a1a"], ["#20242c", "#f2f2f2"], ["#e9dfc8", "#3a2410"], ["#123a5a", "#ffffff"], ["#2d4a2a", "#f4f0e0"]],
+  conv: [["#f7f7f7", "#1d6a3a"], ["#f7f7f7", "#c8281e"], ["#f7f7f7", "#1d4e9a"]],
+  hotel: [["#14181f", "#e8d9b0"]], bank: [["#f4f4f2", "#0d3a6a"], ["#0d3a5a", "#ffffff"], ["#f4f4f2", "#0a5a3a"]]};
+function buildReal(R) {
+  const hsh = t => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+  // 店名の看板：1階の上（2.6〜3.3m）に、建物の壁に沿って貼る
+  for (const [x, y, wang, text, kind, w] of R.shops) {
+    const ang = wang + Math.PI / 2;   // 書き出しは壁の向き。面は壁から道の方へ向ける
+    if (kind === "temple") { addSign(text, [40, 160], vertDraw("#5a4128", "#f3ead6", "#2a1d10")(text), [{x, y, z: 1.0, ang, w: 0.6, h: 2.4}]); continue; }
+    const st = SHOP_STYLE[kind] || SHOP_STYLE.shop, [bg, fg] = st[hsh(text) % st.length];
+    const hh = kind === "bank" ? 0.75 : 0.55, px = [Math.min(320, Math.round(w / hh * 40)), 40];
+    addSign(text, px, boardDraw(bg, fg, kind === "bank" ? fg : null)(text), [{x, y, z: kind === "bank" ? 3.6 : 2.7 + (hsh(text) % 5) * 0.12, ang, w, h: hh}]);
+  }
+  // 袖看板（v5 から。大通り沿いの実在の店名）：道の向きに出して、両面に文字
+  const pal = [["#b3261e", "#fff"], ["#1d3e6e", "#fff"], ["#f2efe6", "#1a1a1a"], ["#1b5e3a", "#fff"], ["#f6c443", "#1a1a1a"], ["#111", "#ffd23a"]];
+  for (const [x, y, ang, text] of D.kanban) { const [bg, fg] = pal[hsh(text) % pal.length];
+    addSign(text, [48, 192], vertDraw(bg, fg, fg)(text), [{x, y, z: 4.5, ang, w: 0.9, h: 3.4}, {x, y, z: 4.5, ang: ang + Math.PI, w: 0.9, h: 3.4}]); }
+  // 百貨店の大きな縦長の名前（両面）
+  for (const [x, y, ang, text, kind, w, h, z] of R.lmsigns)
+    addSign(text, [80, 320], vertDraw("#f6f1e6", "#7a1414", "#7a1414")(text), [{x, y, z, ang: ang + Math.PI / 2, w, h}, {x, y, z, ang: ang - Math.PI / 2, w, h}]);
+  // 交差点名の標識：青地に白。日本語の下にローマ字。柱に付けて高さ 4.6m
+  const poleM = new THREE.Matrix4(), xs = R.xsigns;
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 6), new THREE.MeshLambertMaterial({color: 0x9a9ea4}), Math.max(1, xs.length));
+  xs.forEach(([x, y, ang, ja, ro], i) => { poleM.makeTranslation(x, 2.8, -y); poles.setMatrixAt(i, poleM);
+    addSign(ja, [256, 84], boardDraw("#1f4fa8", "#ffffff")(ja, ro), [{x, y, z: 4.4, ang, w: 2.3, h: 0.76}]); });
+  poles.count = xs.length; scene.add(poles);
+  // 地下鉄・阪急の出入口：屋根と側壁の小屋＋駅名の看板（地下鉄は緑、阪急はえんじ）
+  const ex = new Buf(); ex.c = [255, 255, 255, 0];
+  const exitMat = new THREE.MeshLambertMaterial({color: 0x6e737a, emissive: 0x1a1c20, side: THREE.DoubleSide});
+  const box = (cx, cy, ang, a0, a1, b0, b1, z0, z1) => {   // 道の向き ang に沿った直方体（a：沿う方向、b：直交）
+    const ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux, P = (a, b) => [cx + ux * a + vx * b, cy + uy * a + vy * b];
+    const c = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)];
+    for (let i = 0; i < 4; i++) { const A = c[i], B = c[(i + 1) % 4], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1; wall(ex, A, B, [dy / l, -dx / l], z0, z1, 4, 4, false); }
+    flatTop(ex, c, z1);
+  };
+  for (const [x, y, ang0, kind, stn, num] of R.exits) {
+    const rd = nearestRoad(x, y); let ang = rd ? rd.ang : ang0;
+    // 出入口の口は道に沿った向き。屋根 2.4×4.4m、高さ 2.7m。口と反対の端と、両脇に壁
+    box(x, y, ang, -2.2, 2.2, -1.2, 1.2, 2.55, 2.75);
+    box(x, y, ang, -2.2, -2.0, -1.2, 1.2, 0, 2.55); box(x, y, ang, -2.2, 2.2, -1.2, -1.05, 0.9, 2.55); box(x, y, ang, -2.2, 2.2, 1.05, 1.2, 0.9, 2.55);
+    const sub = kind === "subway" ? (stn ? `地下鉄 ${stn}` : "地下鉄") : (stn ? `阪急 ${stn}` : "阪急電車"), label = num ? `${sub}  ${num}` : sub;
+    const draw = kind === "subway" ? boardDraw("#f4f6f4", "#0d6b3a", "#0d8a4a") : boardDraw("#f4f2ef", "#5a1020", "#6a1424");
+    const ux = Math.cos(ang), uy = Math.sin(ang), side = rd ? Math.sign((rd.qx - x) * -uy + (rd.qy - y) * ux) || 1 : 1;
+    addSign(label, [256, 48], draw(label), [{x: x + ux * 2.25, y: y + uy * 2.25, z: 2.76, ang, w: 2.4, h: 0.45}, {x: x - uy * 1.25 * side, y: y + ux * 1.25 * side, z: 2.76, ang: ang + Math.PI / 2 * side, w: 4.2, h: 0.45}]);
+  }
+  // 四条通のアーケード：歩道の上の屋根（車道側 4.8m〜建物側）、車道側に柱と明かりの帯
+  const arcTex = canvasTex(128, 64, (g, W, H) => { g.fillStyle = "#c9ced6"; g.fillRect(0, 0, W, H); g.fillStyle = "#a9afb8"; for (let x = 0; x < W; x += 32) g.fillRect(x, 0, 3, H); g.fillStyle = "#fff6dc"; g.fillRect(8, 26, W - 16, 10); }, true);
+  const arcGlow = canvasTex(128, 64, (g, W, H) => { g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.fillStyle = "#ffe8b0"; g.fillRect(8, 26, W - 16, 10); }, true);
+  const arcMat = new THREE.MeshLambertMaterial({map: arcTex, emissive: 0xffffff, emissiveMap: arcGlow, emissiveIntensity: 0.6, color: 0xb8bcc4, side: THREE.DoubleSide});
+  const fasMat = new THREE.MeshLambertMaterial({color: 0xe8ebef, emissive: 0x3a3d44});
+  const roofB = new Buf(), fasB = new Buf(), cols = [];
+  for (const [x1, y1, x2, y2, o1, o2, sd] of R.arcade) {
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy * sd, ny = ux * sd;
+    const P = (t, o, z) => [x1 + ux * t + nx * o, z, -(y1 + uy * t + ny * o)];
+    const A = P(0, o1, 5.3), B = P(L, o1, 5.3), C = P(L, o2, 5.7), E = P(0, o2, 5.7);
+    roofB.tri(A, B, C, [0, -1, 0], [0, 0], [L / 4, 0], [L / 4, 1]); roofB.tri(A, C, E, [0, -1, 0], [0, 0], [L / 4, 1], [0, 1]);
+    const F = P(0, o1, 4.75), G = P(L, o1, 4.75); fasB.tri(F, G, B, [nx * -1, 0, ny], [0, 0], [1, 0], [1, 1]); fasB.tri(F, B, A, [nx * -1, 0, ny], [0, 0], [1, 1], [0, 1]);
+    for (let t = 3; t < L - 1; t += 8) cols.push([x1 + ux * t + nx * (o1 + 0.2), y1 + uy * t + ny * (o1 + 0.2)]);
+  }
+  if (roofB.p.length) { scene.add(roofB.mesh(arcMat)); scene.add(fasB.mesh(fasMat));
+    const cm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 5.3, 6), new THREE.MeshLambertMaterial({color: 0xd8dce2}), cols.length);
+    cols.forEach(([x, y], i) => { poleM.makeTranslation(x, 2.65, -y); cm.setMatrixAt(i, poleM); }); scene.add(cm); }
+  // 錦市場：錦小路通の上の、色ガラスの山形の屋根（赤・黄・緑）と、東西の入口の看板
+  const nTex = canvasTex(256, 32, (g, W, H) => { const c = ["#c8321e", "#e8b01e", "#2f8a3a", "#e8b01e"]; for (let k = 0; k < 8; k++) { g.fillStyle = c[k % 4]; g.fillRect(k * 32, 0, 32, H); } g.fillStyle = "rgba(40,30,20,.6)"; for (let k = 0; k < 8; k++) g.fillRect(k * 32, 0, 2, H); }, true);
+  const nMat = new THREE.MeshLambertMaterial({map: nTex, emissive: 0xffffff, emissiveMap: nTex, emissiveIntensity: 0.3, side: THREE.DoubleSide});
+  const nb = new Buf(), frame = new Buf();
+  for (const [x1, y1, x2, y2, hw] of R.nishiki.seg) {
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux;
+    const prof = [[-1, 5.0], [-0.55, 6.0], [0, 6.6], [0.55, 6.0], [1, 5.0]];
+    const P = (t, k) => [x1 + ux * t + nx * prof[k][0] * hw, prof[k][1], -(y1 + uy * t + ny * prof[k][0] * hw)];
+    for (let k = 0; k < 4; k++) { const a = P(0, k), b = P(L, k), c = P(L, k + 1), d = P(0, k + 1);
+      nb.tri(a, b, c, [0, -1, 0], [0, k / 4], [L / 8, k / 4], [L / 8, (k + 1) / 4]); nb.tri(a, c, d, [0, -1, 0], [0, k / 4], [L / 8, (k + 1) / 4], [0, (k + 1) / 4]); }
+  }
+  if (nb.p.length) scene.add(nb.mesh(nMat));
+  for (const [x, y, ang, text] of R.nishiki.gates) {
+    const rd = nearestRoad(x, y), hw = rd ? rd.h + 0.6 : 3, ra = rd ? rd.ang : 0, nx = -Math.sin(ra), ny = Math.cos(ra);
+    // 入口の門：両脇の柱と、上の看板（両面）
+    for (const s2 of [-1, 1]) { const c = [x + nx * hw * s2, y + ny * hw * s2]; box(c[0], c[1], ra, -0.2, 0.2, -0.2, 0.2, 0, 6.6); }
+    addSign(text, [256, 64], boardDraw("#2a1a10", "#f6d36a")(text, "NISHIKI MARKET"), [{x, y, z: 5.0, ang, w: hw * 2, h: 1.0}, {x, y, z: 5.0, ang: ang + Math.PI, w: hw * 2, h: 1.0}]);
+  }
+  if (ex.p.length) scene.add(ex.mesh(exitMat));   // 出入口の小屋と錦市場の門の柱
+}
+function loadReal() {
+  const go = R => { try { buildReal(R); } catch (err) { console.warn("real.json の目印を作れない", err); }
+    // 文字の形（M PLUS 1p）が読めてから描く。2秒待っても読めなければ端末の字で描く
+    const fonts = document.fonts && document.fonts.load ? Promise.race([Promise.all([document.fonts.load(`800 40px "M PLUS 1p"`), document.fonts.load(`500 40px "M PLUS 1p"`)]), new Promise(r => setTimeout(r, 2000))]) : Promise.resolve();
+    fonts.catch(() => {}).then(() => { packSigns(); buildSignMeshes(); }); };
+  fetchT("real.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(go).catch(err => { console.warn("real.json を読めない（看板は袖看板だけ）", err); go({shops: [], lmsigns: [], xsigns: [], exits: [], arcade: [], nishiki: {seg: [], gates: []}}); });
+}
+
 function buildWorld() {
   ren = new THREE.WebGLRenderer({antialias: true});
   ren.setPixelRatio(Math.min(devicePixelRatio, 1.5)); $("view").appendChild(ren.domElement);
+  MAXANI = Math.max(1, Math.min(8, ren.capabilities.getMaxAnisotropy()));
   scene = new THREE.Scene(); const fogc = 0x1d1a33;
   scene.background = new THREE.Color(fogc); scene.fog = new THREE.Fog(fogc, 35, 210);
   cam = new THREE.PerspectiveCamera(72, 1, 0.3, 420);
@@ -715,13 +950,13 @@ function buildWorld() {
   safe("aerial", () => buildAerial(scene, ground));
   safe("streets", () => buildStreets(scene));
   plateauStart(() => safe("city", () => scene.add(buildCity())));
-  safe("kanban", () => buildKanban(scene));
+  safe("real", () => loadReal());
   // 鬼（最大4体ぶんを用意して出し入れする）
   for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, setGame: v => { game = v; }});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -774,28 +1009,31 @@ function plate(lines, bg, fg, w) {
   s.scale.set(w, w * c.height / c.width, 1); return s;
 }
 
-// ---- 音：BGM（自動生成）と効果音。BGMと効果音は別々に切れる ----
-// BGM は和風ホラー寄り：低いドローン、和太鼓、都節音階の琴の爪弾き、残響。緊張度で太鼓が速く・密になる
-const AU = {ctx: null, sfxOn: saved.sfx !== false, bgm: saved.bgm !== false, master: null, music: null, sfx: null, rev: null, step: 0, next: 0, timer: 0, tension: 0, drone: null};
+// ---- 音：BGM（自動生成）と効果音。BGMと効果音は別々に切れる・音量も別々 ----
+// v6.3：ふだんは落ち着いた京都の夜（陽音階の琴の爪弾き、柔らかい和音、尺八風の笛、水琴窟のような響き）。
+// 鬼に追われている間だけ、都節音階・和太鼓・低い唸りが入り、速くなる（tension → mood で切り替える）
+const AU = {ctx: null, sfxOn: saved.sfx !== false, bgm: saved.bgm !== false, bgmVol: saved.bgmVol ?? 70, sfxVol: saved.sfxVol ?? 80,
+  master: null, music: null, sfx: null, rev: null, step: 0, next: 0, timer: 0, tension: 0, mood: 0, drone: null, chord: 0};
+const sfxGain = () => AU.sfxOn ? 0.9 * AU.sfxVol / 100 : 0, bgmGain = () => 0.6 * AU.bgmVol / 100;
 function audioStart() {
   if (!AU.ctx) { try {
     const C = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    AU.master = C.createGain(); AU.master.gain.value = 0.7; AU.master.connect(C.destination);
-    const comp = C.createDynamicsCompressor(); comp.connect(AU.master);
-    AU.music = C.createGain(); AU.music.gain.value = 0.55; AU.music.connect(comp);
-    AU.sfx = C.createGain(); AU.sfx.gain.value = AU.sfxOn ? 0.8 : 0; AU.sfx.connect(comp);
-    // 残響：減衰するノイズを畳み込む
-    const len = C.sampleRate * 2.6, ir = C.createBuffer(2, len, C.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
-    AU.rev = C.createConvolver(); AU.rev.buffer = ir; const rg = C.createGain(); rg.gain.value = 0.45; AU.rev.connect(rg).connect(AU.music);
+    AU.master = C.createGain(); AU.master.gain.value = 0.75; AU.master.connect(C.destination);
+    const comp = C.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(AU.master);
+    AU.music = C.createGain(); AU.music.gain.value = bgmGain(); AU.music.connect(comp);
+    AU.sfx = C.createGain(); AU.sfx.gain.value = sfxGain(); AU.sfx.connect(comp);
+    // 残響：減衰するノイズを畳み込む（夜の路地の響き）
+    const len = C.sampleRate * 3.2, ir = C.createBuffer(2, len, C.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    AU.rev = C.createConvolver(); AU.rev.buffer = ir; const rg = C.createGain(); rg.gain.value = 0.5; AU.rev.connect(rg).connect(AU.music);
   } catch (_) { AU.ctx = null; return; } }
   if (AU.ctx.state === "suspended") AU.ctx.resume().catch(() => {});
   if (!AU.timer) { AU.next = AU.ctx.currentTime + 0.1; AU.timer = setInterval(sched, 25); }
 }
-function voice(f, t, dur, type, vol, cut, bus, wet) {
+function voice(f, t, dur, type, vol, cut, bus, wet, att) {
   const C = AU.ctx, o = C.createOscillator(), g = C.createGain(), lp = C.createBiquadFilter();
   o.type = type; o.frequency.setValueAtTime(f, t); lp.type = "lowpass"; lp.frequency.value = cut;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + (att || 0.005)); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   o.connect(lp).connect(g); g.connect(bus || AU.sfx); if (wet && AU.rev) { const w = C.createGain(); w.gain.value = wet; g.connect(w).connect(AU.rev); }
   o.start(t); o.stop(t + dur + 0.05); return o;
 }
@@ -807,40 +1045,73 @@ function noiseHit(t, dur, vol, type, freq, bus, wet) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); n.connect(f).connect(g).connect(bus);
   if (wet && AU.rev) { const w = C.createGain(); w.gain.value = wet; g.connect(w).connect(AU.rev); } n.start(t);
 }
-// 和太鼓：音程が下がる低い胴鳴り＋皮の打撃音
+// 和太鼓：音程が下がる低い胴鳴り＋皮の打撃音（追われているときだけ）
 function taiko(t, vol) {
   const C = AU.ctx, o = C.createOscillator(), g = C.createGain();
   o.type = "sine"; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.35);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.6); o.connect(g).connect(AU.music);
-  const w = C.createGain(); w.gain.value = 0.35; g.connect(w).connect(AU.rev); o.start(t); o.stop(t + 0.7);
-  noiseHit(t, 0.08, vol * 0.5, "lowpass", 900, AU.music, 0.3);
+  const w = C.createGain(); w.gain.value = 0.3; g.connect(w).connect(AU.rev); o.start(t); o.stop(t + 0.7);
+  noiseHit(t, 0.08, vol * 0.45, "lowpass", 900, AU.music, 0.25);
 }
-// 琴の爪弾き：三角波＋倍音を短く、残響を深めに
-function koto(f, t, vol) { voice(f, t, 1.4, "triangle", vol, 3200, AU.music, 0.7); voice(f * 2, t, 0.5, "sine", vol * 0.35, 4000, AU.music, 0.6); }
+// 琴の爪弾き：三角波＋倍音。高い所を削って柔らかく
+function koto(f, t, vol) { voice(f, t, 1.8, "triangle", vol, 2400, AU.music, 0.55); voice(f * 2, t, 0.6, "sine", vol * 0.25, 3000, AU.music, 0.5); }
+// 尺八風の笛：ゆっくり立ち上がる正弦波に、遅れてかかるビブラートと息の音
+function fue(f, t, dur, vol) {
+  const C = AU.ctx, o = C.createOscillator(), g = C.createGain(), v = C.createOscillator(), vg = C.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(f * 0.985, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.25);
+  v.frequency.value = 5.2; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.012, t + dur * 0.6); v.connect(vg).connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.35); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g).connect(AU.music); const w = C.createGain(); w.gain.value = 0.7; g.connect(w).connect(AU.rev);
+  o.start(t); v.start(t); o.stop(t + dur + 0.05); v.stop(t + dur + 0.05);
+  noiseHit(t, 0.35, vol * 0.25, "bandpass", f * 2, AU.music, 0.4);
+}
+// 水琴窟のような高い響き（まれに）
+const drip = (t, vol) => { const f = mtof(86 + [0, 2, 4, 7, 9][(Math.random() * 5) | 0]); voice(f, t, 2.6, "sine", vol, 6000, AU.music, 0.95); voice(f * 2.76, t, 0.8, "sine", vol * 0.3, 8000, AU.music, 0.9); };
+// 下地：落ち着いた和音（ふだん）と、追われているときの低い唸り。音量は sched で mood に合わせて動かす
 function droneOn() {
   if (!AU.ctx || AU.drone) return; const C = AU.ctx, t = C.currentTime;
-  const g = C.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 2.5);
-  const lp = C.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; lp.Q.value = 4;
-  const lfo = C.createOscillator(), lg = C.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 120; lfo.connect(lg).connect(lp.frequency); lfo.start();
-  const os = [36.71, 36.9, 55.0, 77.78].map((f, i) => { const o = C.createOscillator(); o.type = i === 3 ? "sine" : "sawtooth"; o.frequency.value = f; o.connect(lp); o.start(); return o; });
-  lp.connect(g).connect(AU.music); const w = C.createGain(); w.gain.value = 0.3; g.connect(w).connect(AU.rev);
-  AU.drone = {g, lp, os: [...os, lfo]};
+  const pad = C.createGain(); pad.gain.setValueAtTime(0.0001, t); pad.gain.exponentialRampToValueAtTime(0.05, t + 3);
+  const plp = C.createBiquadFilter(); plp.type = "lowpass"; plp.frequency.value = 700; plp.connect(pad).connect(AU.music);
+  const pw = C.createGain(); pw.gain.value = 0.6; pad.connect(pw).connect(AU.rev);
+  const pads = [0, 1, 2].map(() => { const o = C.createOscillator(); o.type = "triangle"; o.connect(plp); o.start(); return o; });
+  const low = C.createGain(); low.gain.value = 0.0001;
+  const llp = C.createBiquadFilter(); llp.type = "lowpass"; llp.frequency.value = 220; llp.Q.value = 3; llp.connect(low).connect(AU.music);
+  const los = [36.71, 36.95, 55.0].map(f => { const o = C.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(llp); o.start(); return o; });
+  AU.drone = {pad, pads, low, llp, os: [...pads, ...los]}; AU.mood = 0; padChord(t);
 }
-function droneOff() { if (!AU.drone) return; const t = AU.ctx.currentTime, d = AU.drone; d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(d.g.gain.value, t); d.g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2); d.os.forEach(o => o.stop(t + 1.3)); AU.drone = null; }
-// 都節音階（D, E♭, G, A, B♭）
-const MIYAKO = [50, 51, 55, 57, 58, 62, 63, 67, 69, 70];
+function droneOff() { if (!AU.drone) return; const t = AU.ctx.currentTime, d = AU.drone;
+  for (const g of [d.pad, d.low]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2); }
+  d.os.forEach(o => o.stop(t + 1.3)); AU.drone = null; }
+// 陽音階（D, E, G, A, B）と都節音階（D, E♭, G, A, B♭）。和音は4小節ごとに変える
+const YO = [62, 64, 67, 69, 71, 74, 76, 79], MIYAKO = [50, 51, 55, 57, 58, 62, 63, 67, 69, 70];
+const CHORDS = [[50, 57, 64], [55, 62, 69], [52, 59, 67], [57, 64, 71]];
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+function padChord(t) { const d = AU.drone; if (!d) return; const ch = CHORDS[AU.chord % CHORDS.length]; d.pads.forEach((o, i) => o.frequency.setTargetAtTime(mtof(ch[i]), t, 0.8)); }
 const TAIKO = [[1, 0, 0, 0, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0.4, 0, 0, 0.6, 0, 1, 0, 0.4, 0, 0.7, 0, 0.5, 0], [1, 0.3, 0.5, 0.3, 0.8, 0.3, 0.6, 0.3, 1, 0.3, 0.6, 0.3, 0.9, 0.5, 0.7, 0.6]];
 function sched() {
   if (!AU.ctx || !game || game.done || !AU.bgm) return;
-  if (AU.drone) { AU.drone.lp.frequency.setTargetAtTime(240 + AU.tension * 900, AU.ctx.currentTime, 0.5); }
-  const tn = AU.tension, spb = 60 / (78 + tn * 70) / 4;
-  while (AU.next < AU.ctx.currentTime + 0.12) {
-    const t = AU.next, s = AU.step % 16, pat = TAIKO[tn > 0.65 ? 2 : tn > 0.25 ? 1 : 0];
-    if (pat[s]) taiko(t, 0.5 * pat[s] * (0.7 + tn * 0.5));
-    if (tn > 0.4 && s % 2 === 1) noiseHit(t, 0.03, 0.05 + tn * 0.06, "highpass", 3500, AU.music, 0.1);
-    if (s % 4 === 0 && Math.random() < 0.45 + tn * 0.35) koto(mtof(MIYAKO[(Math.random() * MIYAKO.length) | 0]), t, 0.09);
-    if (tn > 0.75 && s === 0 && (AU.step / 16 | 0) % 2 === 0) voice(mtof(74), t, spb * 30, "sawtooth", 0.025, 1800, AU.music, 0.8);
+  // mood：追われている度合い（0＝落ち着いた夜、1＝追われている）。上がるのは速く、下がるのはゆっくり
+  const tn = AU.tension, now = AU.ctx.currentTime;
+  AU.mood += ((tn > 0.45 ? 1 : tn > 0.2 ? 0.4 : 0) - AU.mood) * (tn > AU.mood ? 0.08 : 0.01);
+  const md = AU.mood, d = AU.drone;
+  if (d) { d.pad.gain.setTargetAtTime(0.05 * (1 - md * 0.8), now, 0.6); d.low.gain.setTargetAtTime(0.0001 + md * 0.13, now, 0.4); d.llp.frequency.setTargetAtTime(200 + md * 700, now, 0.5); }
+  const spb = 60 / (66 + md * 50) / 4;
+  while (AU.next < now + 0.12) {
+    const t = AU.next, s = AU.step % 16, bar = (AU.step / 16) | 0;
+    if (s === 0 && bar % 4 === 0) { AU.chord++; padChord(t); }
+    if (md < 0.5) {
+      // 落ち着いた夜：ゆったりした琴、ときどき笛と水の響き
+      if (s % 4 === 0 && Math.random() < 0.55) koto(mtof(YO[(Math.random() * YO.length) | 0]), t, 0.07);
+      if (s === 6 && Math.random() < 0.25) koto(mtof(YO[(Math.random() * 5) | 0] - 12), t, 0.05);
+      if (s === 0 && bar % 8 === 2) fue(mtof(YO[[1, 2, 3, 5][(Math.random() * 4) | 0]]), t, spb * 22, 0.045);
+      if (s === 10 && Math.random() < 0.12) drip(t, 0.03);
+    } else {
+      // 追われている：都節音階の琴を速く刻み、太鼓が入る
+      const pat = TAIKO[md > 0.85 ? 2 : 1];
+      if (pat[s]) taiko(t, 0.5 * pat[s] * (0.6 + md * 0.5));
+      if (s % 2 === 0 && Math.random() < 0.6) koto(mtof(MIYAKO[(Math.random() * MIYAKO.length) | 0]), t, 0.07);
+      if (s % 2 === 1 && md > 0.8) noiseHit(t, 0.03, 0.06, "highpass", 3500, AU.music, 0.1);
+    }
     AU.next += spb; AU.step++;
   }
 }
@@ -858,7 +1129,8 @@ function start(id) {
     // ゴールの手前の道が短い（行き止まりの小道など）ことがあるので、スタートへの道を 25m 以上さかのぼった点の向きを使う
     let back = c.gn, acc = 0; for (let k = 0; k < 20 && acc < 25; k++) { const e = adj[back].slice().sort((a, b) => (dS0[a.to] + a.L) - (dS0[b.to] + b.L))[0]; if (!e) break; acc += e.L; back = e.to; }
     const ang = back !== c.gn ? Math.atan2(pos[back][1] - gp0[1], pos[back][0] - gp0[0]) : 0;
-    const red = new THREE.MeshLambertMaterial({color: 0xe8401c, emissive: 0xb02a08, emissiveIntensity: 0.9}), blk = new THREE.MeshLambertMaterial({color: 0x1a1a1a, emissive: 0x220a04});
+    // v6.3：鳥居は霧で消さない（同じ通りの先、200m ほどからでも朱色が見える。建物越しには見えない）
+    const red = new THREE.MeshLambertMaterial({color: 0xe8401c, emissive: 0xb02a08, emissiveIntensity: 0.9, fog: false}), blk = new THREE.MeshLambertMaterial({color: 0x1a1a1a, emissive: 0x220a04, fog: false});
     const tor = new THREE.Group(); tor.position.set(gp0[0], 0, -gp0[1]); tor.rotation.y = ang; tor.scale.setScalar(1.5);
     for (const sx of [-2.4, 2.4]) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5.2, 12), red); pl.position.set(0, 2.6, sx); tor.add(pl); }
     const kasa = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 7.0), blk); kasa.position.y = 5.4; tor.add(kasa);
@@ -872,9 +1144,16 @@ function start(id) {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: canvasTex(64, 64, (x) => { const gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,190,110,.9)"); gr.addColorStop(0.4, "rgba(255,120,50,.35)"); gr.addColorStop(1, "rgba(255,80,20,0)"); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); }), fog: false, depthWrite: false, transparent: true}));
     halo.scale.set(16, 16, 1); halo.position.set(gp0[0], 6.5, -gp0[1]); goalGroup.add(halo);
     const gl = new THREE.PointLight(0xffb070, 2.2, 40); gl.position.set(gp0[0], 5, -gp0[1]); goalGroup.add(gl);
+    // v6.3：ゴールが道から奥まった所（歩道・小道だけでつながる所。C02 の学校歴史博物館は御幸町通から約70m 奥）にあるときは、
+    // 道に面した入口にも同じ鳥居を建てる（同じ通りの先から見えるように）。クリアの場所は変えない
+    { let n = c.gn, acc = 0; for (let k = 0; k < 30 && !adj[n].some(e => e.h >= 3); k++) { const e = adj[n].slice().sort((a, b) => (dS0[a.to] + a.L) - (dS0[b.to] + b.L))[0]; if (!e) break; acc += e.L; n = e.to; }
+      if (acc > 25) { const inn = adj[n].filter(e => e.h < 3).sort((a, b) => (dS0[b.to]) - (dS0[a.to]))[0], ip = pos[n];
+        const t2 = tor.clone(); t2.position.set(ip[0], 0, -ip[1]); if (inn) t2.rotation.y = Math.atan2(pos[inn.to][1] - ip[1], pos[inn.to][0] - ip[0]); t2.scale.setScalar(1.2); goalGroup.add(t2);
+        const gl2 = new THREE.PointLight(0xffb070, 1.6, 30); gl2.position.set(ip[0], 5, -ip[1]); goalGroup.add(gl2);
+        const h2 = halo.clone(); h2.scale.set(12, 12, 1); h2.position.set(ip[0], 5.5, -ip[1]); goalGroup.add(h2); } }
     const gp = plate([c.goal], "#fff6e8", "#7a1a0c", 9); gp.material.fog = false; gp.position.set(gp0[0], 10.6, -gp0[1]); goalGroup.add(gp); }
-  // 袖看板のうち、ゴールの答えになるものは隠す
-  { const tk = answerTokens(c.goal); kanbans.forEach(k => k.mesh.visible = !tk.some(t => t && k.text.includes(t))); }
+  // 看板（店名・袖看板・駅・交差点・錦市場の入口など）のうち、ゴールの答えになるものは隠す
+  { const tk = answerTokens(c.goal); SG.hidden = text => tk.some(t => t && text.includes(t)); if (SG.pages.length) buildSignMeshes(); }
   c.signs.forEach(s => { const [x, y] = pos[s.n]; const p = plate(s.t, "#0b1a4a", "#f4f6fb", 4.2); p.position.set(x + 4.5, 6.2, -y - 4.5); signGroup.add(p); });
   // スタート時は、スタート地点から出ている道のうち、ゴールの直線の方角に一番近い道の向きに立つ
   // （道順は教えない。真の方角を向くと正面が建物で進めないことがあるため、道に合わせる）
@@ -943,17 +1222,34 @@ function moveOni(m, v, dt) {
 }
 
 // ---- 入力 ----
-const keys = new Set(); let stick = null, lookTouch = null, mdrag = null;
-addEventListener("keydown", e => { keys.add(e.code); if (game && !game.done && e.code.startsWith("Arrow")) e.preventDefault(); });
-addEventListener("keyup", e => keys.delete(e.code));
-addEventListener("blur", () => keys.clear());
-function inputVec() {
-  let f = 0, s = 0, dash = false;
-  if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1; if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
-  if (keys.has("KeyD")) s += 1; if (keys.has("KeyA")) s -= 1;
+// v6.3：キーの短いタップ（押して離すまでがコマの間隔より短い）でも取りこぼさないよう、押していた時間で数える。
+// - 押した・離した時刻を覚え、1コマの間に押されていた割合を入力の強さにする（5〜10fps でも、タップの連打でも進む）
+// - 1回のタップは最低 0.15 秒押したものとして扱う
+// - e.code が無い・"Unidentified" の環境（自動操作のブラウザなど）では e.key から読む
+const KEYMAP = {w: "KeyW", a: "KeyA", s: "KeyS", d: "KeyD", arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", shift: "ShiftLeft"};
+const kcode = e => (e.code && e.code !== "Unidentified") ? e.code : (KEYMAP[String(e.key || "").toLowerCase()] || e.key || "");
+const KEYS = new Map(); let KPAST = [], stick = null, lookTouch = null, mdrag = null, INP = null;
+const TAP_MIN = 150, MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+const keyHeld = c => KEYS.has(c) || KPAST.some(k => k[0] === c && k[2] > performance.now());
+addEventListener("keydown", e => { const c = kcode(e); if (!KEYS.has(c)) KEYS.set(c, performance.now()); if (game && !game.done && (c.startsWith("Arrow") || MOVE_KEYS.includes(c))) e.preventDefault(); });
+addEventListener("keyup", e => { const c = kcode(e), t0 = KEYS.get(c); if (t0 == null) return; KEYS.delete(c); KPAST.push([c, t0, Math.max(performance.now(), t0 + TAP_MIN)]); });
+const clearKeys = () => { KEYS.clear(); KPAST = []; };
+addEventListener("blur", clearKeys);
+// タブが裏に回ったら、押しっぱなしの扱いを消し、戻ったときにコマの間隔が飛ばないようにする
+document.addEventListener("visibilitychange", () => { clearKeys(); last = performance.now(); });
+// 区間 [t0, t1]（ms）の間に、そのキーが押されていた割合（0〜1）
+function heldFrac(c, t0, t1) {
+  const span = Math.max(1, t1 - t0); let sum = 0;
+  if (KEYS.has(c)) sum += t1 - Math.max(t0, KEYS.get(c));
+  for (const [k, a, b] of KPAST) if (k === c) sum += Math.max(0, Math.min(b, t1) - Math.max(a, t0));
+  return Math.max(0, Math.min(1, sum / span));
+}
+function inputVec(t0, t1) {
+  if (t1 == null) { t1 = performance.now(); t0 = t1 - 16; }
+  const H = c => heldFrac(c, t0, t1);
+  let f = Math.max(H("KeyW"), H("ArrowUp")) - Math.max(H("KeyS"), H("ArrowDown")), s = H("KeyD") - H("KeyA");
   if (stick) { f = -stick.dy; s = stick.dx; }
-  dash = !!(game && game.dashOn);
-  return {f, s, dash};
+  return {f, s, dash: !!(game && game.dashOn), turn: stick ? 0 : H("ArrowLeft") - H("ArrowRight")};
 }
 const view = $("view");
 view.addEventListener("pointerdown", e => {
@@ -977,7 +1273,7 @@ function step(dt) {
   const g = game; if (!g || g.done) return;
   g.t += dt;
   for (const k in g.fx) if (g.fx[k] <= g.t) delete g.fx[k];
-  const {f, s, dash: wantDash} = inputVec(); const mag = Math.min(1, Math.hypot(f, s));
+  const {f, s, dash: wantDash} = INP || inputVec(); const mag = Math.min(1, Math.hypot(f, s));
   // 体力：ダッシュ中は減り、やめると少しして回復。尽きたら25%まで回復するまでダッシュ不可
   const boosted = !!g.fx.speed, moving = mag > 0.05;
   const dash = wantDash && moving && !g.stLock && (g.st > 0 || boosted);
@@ -985,9 +1281,10 @@ function step(dt) {
   else { g.stIdle += dt; if (g.stIdle > 0.3) g.st = Math.min(ST_MAX, g.st + ST_REGEN * dt); }
   if (g.stLock && g.st >= ST_MAX * 0.25) g.stLock = false;
   const target = moving ? (dash ? VDASH * (boosted ? 1.3 : 1) : VRUN) * mag : 0;
-  g.v += (target - g.v) * Math.min(1, dt * 6); g.dashing = dash;
-  if (g.v > 0.1 && moving) {
-    const dir = g.yaw + Math.atan2(-s, f), dx = Math.cos(dir) * g.v * dt, dy = Math.sin(dir) * g.v * dt;
+  g.v += (target - g.v) * Math.min(1, dt * (moving ? 8 : 10)); g.dashing = dash;
+  if (moving) g.dir = Math.atan2(-s, f);
+  if (g.v > 0.1) {
+    const dir = g.yaw + (g.dir || 0), dx = Math.cos(dir) * g.v * dt, dy = Math.sin(dir) * g.v * dt;
     const ox = g.x, oy = g.y; let r;
     if ((r = onRoad(g.x + dx, g.y + dy)) >= 0) { g.x += dx; g.y += dy; }
     else if (g.road >= 0) { // 壁に当たったら、いまいる道の向きに沿って滑らせる
@@ -997,8 +1294,8 @@ function step(dt) {
       else if ((r = onRoad(g.x + dx, g.y)) >= 0) g.x += dx;
       else if ((r = onRoad(g.x, g.y + dy)) >= 0) g.y += dy;
     }
-    if (r >= 0) g.road = r;
-    if (g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }
+    if (r >= 0) g.road = r; else g.v *= 0.5;   // 動けなかったら惰性を切る
+    if (moving && g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }
   }
   // 走った距離：このコマで実際に動いた分を足す（どの操作・どの処理で動いても数える）
   { const m = Math.hypot(g.x - g.px, g.y - g.py); if (m < 20) g.dist += m; g.px = g.x; g.py = g.y; }
@@ -1113,6 +1410,8 @@ function hud() {
   if (g.fx.navi) { const ang = Math.atan2(g.c.gy - g.y, g.c.gx - g.x) - g.yaw; nv.style.display = "block"; nv.style.transform = `rotate(${(-ang).toFixed(3)}rad)`; } else nv.style.display = "none";
   const cv = $("map"), x = cv.getContext("2d"), R = cv.width / 2, sc = R / 150;
   x.clearRect(0, 0, cv.width, cv.height); x.save(); x.beginPath(); x.arc(R, R, R - 2, 0, 7); x.clip();
+  if (AER.ok) { const [cx0, cy0] = AER.px(pp[0], pp[1]), [ex, ey] = AER.px(pp[0] + 150, pp[1] - 150), hw = ex - cx0, hh = ey - cy0;
+    try { x.globalAlpha = 0.85; x.drawImage(AER.cv, cx0 - hw, cy0 - hh, hw * 2, hh * 2, 0, 0, R * 2, R * 2); x.globalAlpha = 1; x.fillStyle = "rgba(6,12,36,.45)"; x.fillRect(0, 0, R * 2, R * 2); } catch (_) {} }
   x.strokeStyle = "rgba(220,228,255,.55)"; x.lineWidth = 3; x.beginPath();
   for (const [a, b] of D.edges) { const A = pos[a], B = pos[b]; if (dist(A, pp) > 220 && dist(B, pp) > 220) continue;
     x.moveTo(R + (A[0]-pp[0]) * sc, R - (A[1]-pp[1]) * sc); x.lineTo(R + (B[0]-pp[0]) * sc, R - (B[1]-pp[1]) * sc); }
@@ -1126,12 +1425,18 @@ let last = performance.now();
 let plT = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // v6.3：コマの間隔が長い（5〜10fps）ときは、0.05 秒ずつに分けて進める（以前は 0.05 秒で打ち切っていたので、遅い環境では
+  // ゲームがゆっくりになっていた）。0.25 秒より空いたら（タブが裏だった等）その分は止まっていたことにする
+  const t0 = last, raw = Math.max(0, (now - last) / 1000); last = now;
+  const dt = Math.min(0.25, raw);
   if (!ren) return;
   if (game) {
-    step(dt);
+    INP = inputVec(Math.max(t0, now - dt * 1000), now);
+    const n = Math.max(1, Math.ceil(dt / 0.05 - 1e-6));
+    for (let i = 0; i < n; i++) step(dt / n);
+    KPAST = KPAST.filter(k => k[2] > now);
     const g = game, sp = Math.min(1.2, g.v / VDASH);
-    if (!stick && (keys.has("ArrowLeft") || keys.has("ArrowRight"))) g.yaw += (keys.has("ArrowLeft") ? 1 : -1) * 2.4 * dt;
+    if (INP.turn) g.yaw += INP.turn * 2.4 * dt;
     const bob = Math.sin(g.t * 13) * 0.09 * sp;
     cam.fov += ((72 + sp * 14) - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix();
     $("speed").style.opacity = Math.max(0, sp - 0.6) * 2.2;
@@ -1146,13 +1451,16 @@ function frame(now) {
       const od = Math.hypot(op[0] - g.x, op[1] - g.y), R = o.mode === "chase" ? 90 : 40, xm = m.userData.xmat;
       const want = !stopped && od < R ? 0.35 + 0.4 * (1 - od / R) : 0;
       xm.opacity += (want - xm.opacity) * Math.min(1, dt * 4); xm.visible = xm.opacity > 0.01;
-      const xh = m.userData.xhalo; xh.material.opacity = xm.opacity * 0.9; xh.visible = xm.visible; });
+      const xh = m.userData.xhalo; xh.material.opacity = xm.opacity * 0.9; xh.visible = xm.visible;
+      // 遠くの鬼は小さくて見落としやすいので、赤いにじみ（霧で消えない・建物には隠れる）を距離に応じて大きくする
+      const hs = Math.max(3.6, Math.min(12, od * 0.07)); m.userData.halo.scale.set(hs / 1.15, hs / 1.15, 1); });
     for (const k of g.coins) if (!k.got) k.mesh.rotation.y = g.t * 3;
     for (const it of g.items) if (!it.got) { it.mesh.rotation.y = g.t * 2; it.mesh.position.y = 1.4 + Math.sin(g.t * 3) * 0.2; }
     for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
     hud();
   } else { const t = now / 9000; cam.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); cam.lookAt(0, 0, 0); }
   if (now - plT > 400) { plT = now; game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
+  SKY.position.copy(cam.position);
   ren.render(scene, cam);
 }
 requestAnimationFrame(frame);
@@ -1164,13 +1472,18 @@ $("back").onclick = () => { game = null; show("menu"); };
 $("toTitle").onclick = () => { game = null; show("title"); };
 $("goPlay").onclick = () => show("menu"); $("goSet").onclick = () => show("settings"); $("goHow").onclick = () => show("howto");
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => show(b.dataset.back));
-const setSfx = on => { AU.sfxOn = on; if (AU.sfx) AU.sfx.gain.value = on ? 0.8 : 0; $("sfxOn").setAttribute("aria-pressed", on); $("sfxOff").setAttribute("aria-pressed", !on); save(); };
+const setSfx = on => { AU.sfxOn = on; if (AU.sfx) AU.sfx.gain.value = sfxGain(); $("sfxOn").setAttribute("aria-pressed", on); $("sfxOff").setAttribute("aria-pressed", !on); save(); };
 $("sfxOn").onclick = () => setSfx(true); $("sfxOff").onclick = () => setSfx(false);
 setBgm(AU.bgm); setSfx(AU.sfxOn);
+// 音量のスライダー（0〜100）。効果音は動かすと足音を1つ鳴らして確かめられる
+const volUI = (id, key, apply) => { const el = $(id), out = $(id + "T"); el.value = AU[key]; out.textContent = AU[key];
+  el.oninput = () => { AU[key] = +el.value; out.textContent = el.value; apply(); save(); }; };
+volUI("bgmVol", "bgmVol", () => { if (AU.music) AU.music.gain.setTargetAtTime(bgmGain(), AU.ctx.currentTime, 0.05); });
+volUI("sfxVol", "sfxVol", () => { audioStart(); if (AU.sfx) { AU.sfx.gain.value = sfxGain(); thump(0.25, 150); } });
 // ダッシュ：ボタン（またはShift）でオン／オフを切り替える
 const toggleDash = () => { const g = game; if (!g || g.done) return; if (g.stLock && !g.dashOn) { flash("息切れ中…", 700); return; } g.dashOn = !g.dashOn; };
 $("dashBtn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); toggleDash(); });
-addEventListener("keydown", e => { if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) toggleDash(); });
+addEventListener("keydown", e => { const c = kcode(e); if ((c === "ShiftLeft" || c === "ShiftRight") && !e.repeat) toggleDash(); });
 }
 </script>
 </body>
