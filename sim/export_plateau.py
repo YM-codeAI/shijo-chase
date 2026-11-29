@@ -4,13 +4,17 @@
 - 範囲は data.json の道路（nodes）の範囲＋余白 30m
 - 160m 四方の区画に分け、区画ごとに c_<i>_<j>.bin を書く。index.json に区画の一覧を書く
 - 軽量化：0.1m に丸め、重なった点・一直線上の点・面積 0.3m² 未満の面を捨てる。三角形分割はここで済ませる
-- 見た目の分類（group）
-    0 ビルの壁（窓明かりの外壁）  1 町家の壁  2 寺社の壁  3 傾いた屋根（瓦）  4 平らな屋根
+- 見た目の分類（group）。外壁はスマホで重くならないよう 5 種類にまとめる
+    0 ビル（業務・商業・宿泊など）  1 町家（低い住宅・店舗併用）  2 寺社  3 傾いた屋根（瓦）  4 平らな屋根
+    5 マンション（共同住宅・3階以上の住宅）  6 1階の店先（大通りに面した商業系の建物の、高さ 3.6m までの壁）
+- 建物ごとに色味（rgb）と窓明かりの割合（lit）を変え、頂点ごとに Uint8 で持たせる（同じ建物は毎回同じ値）
+- ビル・マンションの窓の段は、建物の高さ÷地上階数に合わせる
 - バイナリ（リトルエンディアン）: 先頭に Uint32 の group 数、続いて group ごとに
-    Uint32 頂点数 n, Int16 位置[n*3]（dm、区画の中心から。x, 高さ, y の順）, Int16 uv[n*2]（×64）, Int8 法線[n*3]（×127）
+    Uint32 頂点数 n, Int16 位置[n*3]（dm、区画の中心から。x, 高さ, y の順）, Int16 uv[n*2]（×64）, Int8 法線[n*3]（×127）,
+    （n*3 が奇数なら 1 バイト詰める）, Uint8 色[n*4]（r, g, b, 窓明かりの割合）
 出典：3D都市モデル（Project PLATEAU）京都市（2025年度）（国土交通省）を加工して作成, PDL1.0
 """
-import sys, os, json, math, struct
+import sys, os, json, math, struct, random, hashlib
 
 CHUNK = 160.0
 SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -86,12 +90,69 @@ def inpoly(x, y, P):
         if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
     return c
 
+SHOP_H = 3.6
+# 店先を付ける用途：業務・商業・宿泊・商業系複合・店舗等併用住宅・店舗等併用共同住宅と、不明（461）。
+# 大通り沿いは用途不明の建物が多く、実際には1階が店のことが多いので含める
+COMMERCIAL = {"401", "402", "403", "404", "413", "414", "461"}
+
+def clip_z(P, z, keep_below):
+    """壁の多角形を高さ z の水平面で切る（Sutherland–Hodgman）"""
+    out = []
+    for i in range(len(P)):
+        a, b = P[i - 1], P[i]
+        ina = a[2] <= z if keep_below else a[2] >= z
+        inb = b[2] <= z if keep_below else b[2] >= z
+        if ina != inb:
+            t = (z - a[2]) / (b[2] - a[2]); out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z))
+        if inb: out.append(b)
+    return out
+
+def rng_for(gid):
+    return random.Random(int(hashlib.md5(gid.encode()).hexdigest()[:8], 16))
+
+def look(o, temple, H, rnd):
+    """外壁の種類と、色味（rgb 0〜255）・屋根の明るさ・窓明かりの割合（0〜255）を決める"""
+    use, st = o["use"], o["st"] or 0
+    if temple: kind = 2
+    elif H <= 10.5 and st <= 2 and use in ("411", "413", "402", "461", None): kind = 1
+    elif use in ("411", "412", "414") or (use is None and H < 20): kind = 5
+    else: kind = 0
+    b = rnd.uniform(0.85, 1.05)
+    if kind == 0:
+        base = rnd.choice([(1, 1, 1), (0.93, 0.88, 0.79), (0.80, 0.83, 0.90), (0.72, 0.70, 0.68), (0.96, 0.92, 0.86), (0.66, 0.72, 0.74)])
+        lit = rnd.uniform(0.35, 0.8) if use == "403" else rnd.uniform(0.12, 0.6)
+    elif kind == 5:
+        base = rnd.choice([(1, 0.97, 0.9), (0.93, 0.82, 0.72), (0.9, 0.9, 0.93), (0.85, 0.80, 0.70)])
+        lit = rnd.uniform(0.25, 0.7)
+    elif kind == 1:
+        w = rnd.uniform(0.7, 1.15); base = (w, w * rnd.uniform(0.92, 1.0), w * rnd.uniform(0.85, 1.0)); b = 1; lit = 0
+    else:
+        base = (rnd.uniform(0.85, 1.1),) * 3; b = 1; lit = 0
+    col = tuple(max(0, min(255, round(c * b * 255))) for c in base)
+    return kind, col, min(255, round(rnd.uniform(0.75, 1.1) * 255)), round(lit * 255)
+
 def main():
     B = json.load(open(SRC))
     D = json.load(open(DATA, encoding="utf-8"))
     xs = [n[0] for n in D["nodes"]]; ys = [n[1] for n in D["nodes"]]
     X0, X1, Y0, Y1 = min(xs) - 30, max(xs) + 30, min(ys) - 30, max(ys) + 30
     temples = [r[3] for r in D["real"] if r[1] == "j"]      # OSM で寺社とされている形
+    # 大通り（片側の幅 6m 以上：四条通・烏丸通・河原町通・高辻通）の線分を格子に入れる
+    pos, G, major = D["nodes"], 40.0, {}
+    for a, b, nm, h in D["edges"]:
+        if h < 6: continue
+        (x1, y1), (x2, y2) = pos[a], pos[b]
+        for gx in range(math.floor(min(x1, x2) / G) - 1, math.floor(max(x1, x2) / G) + 2):
+            for gy in range(math.floor(min(y1, y2) / G) - 1, math.floor(max(y1, y2) / G) + 2):
+                major.setdefault((gx, gy), []).append((x1, y1, x2, y2, h))
+    def faces_major(P, n):
+        mx = sum(p[0] for p in P) / len(P); my = sum(p[1] for p in P) / len(P)
+        for x1, y1, x2, y2, h in major.get((math.floor(mx / G), math.floor(my / G)), []):
+            dx, dy = x2 - x1, y2 - y1; L2 = dx * dx + dy * dy or 1
+            t = max(0, min(1, ((mx - x1) * dx + (my - y1) * dy) / L2)); qx, qy = x1 + dx * t, y1 + dy * t
+            d = math.hypot(qx - mx, qy - my)
+            if d < h + 12 and (qx - mx) * n[0] + (qy - my) * n[1] > 0.5 * d: return True
+        return False
     chunks = {}; stat = {"bldg": 0, "tris": 0, "drop_small": 0}
     for o in B:
         foot = (o["F"] or o["R"] or o["W"])
@@ -100,10 +161,14 @@ def main():
         if not (X0 <= cx <= X1 and Y0 <= cy <= Y1): continue
         H = o["h"] or max(q[2] for p in o["W"] + o["R"] for q in p)
         temple = any(inpoly(cx, cy, t) for t in temples)
-        low = H <= 10.5 and (o["st"] or 2) <= 2 and o["use"] in ("411", "413", "414", "402", "461", None)
-        wallg = 2 if temple else (1 if low else 0)
+        rnd = rng_for(o["id"])
+        wallg, col, roofc, lit = look(o, temple, H, rnd)
+        st = o["st"] or max(1, round(H / 3.3))
+        fh = min(4.5, max(2.8, H / st)) if H > 0 else 3.3    # 1階ぶんの高さ
+        shop_ok = wallg in (0, 5) and o["use"] in COMMERCIAL and H > SHOP_H + 1.5
+        meta = {"H": H, "fh": fh, "col": col, "lit": lit, "roof": roofc}
         key = (math.floor(cx / CHUNK), math.floor(cy / CHUNK))
-        ch = chunks.setdefault(key, [[] for _ in range(5)])
+        ch = chunks.setdefault(key, [[] for _ in range(7)])
         stat["bldg"] += 1
         for kind, polys in (("W", o["W"]), ("R", o["R"])):
             for raw in polys:
@@ -116,8 +181,14 @@ def main():
                 if abs(n[2]) < 0.3: g = wallg
                 elif kind == "R" or n[2] > 0: g = 3 if (abs(n[2]) < 0.985 or temple) else 4
                 else: continue      # 下向きの面（軒裏など）は省く
-                for a, b, c in triangulate(Q, n):
-                    ch[g].append((a, b, c, n, H)); stat["tris"] += 1
+                parts = [(g, Q)]
+                if g in (0, 5) and shop_ok and min(p[2] for p in Q) < SHOP_H - 0.5 and faces_major(Q, n):
+                    lo, hi = clip_z(Q, SHOP_H, True), clip_z(Q, SHOP_H, False)
+                    parts = [(6, lo), (g, hi)]; stat["shop_walls"] = stat.get("shop_walls", 0) + 1
+                for gg, QQ in parts:
+                    if len(QQ) < 3: continue
+                    for a, b, c in triangulate(QQ, n):
+                        ch[gg].append((a, b, c, n, meta)); stat["tris"] += 1
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
         if f.startswith("c_") and f.endswith(".bin"): os.remove(os.path.join(OUT, f))
@@ -126,28 +197,38 @@ def main():
         ox, oy = (i + 0.5) * CHUNK, (j + 0.5) * CHUNK
         buf = bytearray(struct.pack("<I", len(groups)))
         for g, tris in enumerate(groups):
-            pos, uv, nr = [], [], []
-            for a, b, c, n, H in tris:
+            pos, uv, nr, cl = [], [], [], []
+            for a, b, c, n, m in tris:
+                H = m["H"]
                 h = (-n[1], n[0]); hl = math.hypot(*h) or 1; h = (h[0] / hl, h[1] / hl)
-                if g in (0, 1, 2):   # 壁：u は水平方向、v は高さ
-                    us = {0: 3.0, 1: 3.0, 2: 4.0}[g]
+                if g in (0, 1, 2, 5, 6):   # 壁：u は水平方向、v は高さ
+                    # 1タイル：ビル＝窓4列×4階（8m）、マンション＝2戸×4階（8m）、町家＝間口3m、寺社＝4m、店先＝4軒（12m）
+                    us = {0: 8.0, 1: 3.0, 2: 4.0, 5: 8.0, 6: 12.0}[g]
                     u0 = math.floor(min(p[0] * h[0] + p[1] * h[1] for p in (a, b, c)) / us)
                     for p in (a, b, c):
                         u = (p[0] * h[0] + p[1] * h[1]) / us - u0
-                        v = min(p[2] / max(H, 3.0), 1.0) if g == 1 else p[2] / 3.4
+                        if g == 1: v = min(p[2] / max(H, 3.0), 1.0)
+                        elif g == 2: v = p[2] / 3.4
+                        elif g == 6: v = min(p[2] / SHOP_H, 1.0)
+                        else: v = p[2] / (m["fh"] * 4)
                         uv += [round(u * 64), round(v * 64)]
                 else:                # 屋根：上から見た座標
                     u0 = math.floor(min(p[0] for p in (a, b, c)) / 4); v0 = math.floor(min(p[1] for p in (a, b, c)) / 4)
                     for p in (a, b, c): uv += [round((p[0] / 4 - u0) * 64), round((p[1] / 4 - v0) * 64)]
+                if g in (3, 4): rgba = (m["roof"],) * 3 + (0,)
+                elif g == 6: rgba = (255, 255, 255, max(150, m["lit"]))   # 店先は多めに灯す
+                else: rgba = m["col"] + (m["lit"],)
                 for p in (a, b, c):
                     pos += [round((p[0] - ox) * 10), round(p[2] * 10), round((p[1] - oy) * 10)]
                     nr += [round(n[0] * 127), round(n[2] * 127), round(n[1] * 127)]
+                    cl += rgba
             cnt = len(pos) // 3
             buf += struct.pack("<I", cnt)
             buf += struct.pack("<%dh" % len(pos), *pos)
             buf += struct.pack("<%dh" % len(uv), *[max(-32768, min(32767, x)) for x in uv])
             buf += struct.pack("<%db" % len(nr), *nr)
-            if len(nr) % 2: buf += b"\0"      # 次の Int16 の並びを 2 バイト境界に揃える
+            if len(nr) % 2: buf += b"\0"      # 2 バイト境界に揃える
+            buf += bytes(cl)
         fn = "c_%d_%d.bin" % (i, j)
         open(os.path.join(OUT, fn), "wb").write(buf); total += len(buf)
         index.append([i, j, sum(len(t) for t in groups)])

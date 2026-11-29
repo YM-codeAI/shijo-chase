@@ -36,12 +36,15 @@ h1 b{color:var(--sky);font-weight:400}
 .btn.alt{background:var(--sky)}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
-#top{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+/* 上の札・状態・効果を1本の列に積む（札が折り返しても下の表示と重ならない） */
+#topcol{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+#top{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+#top .brk{display:none}
 .tag{background:var(--paper);color:var(--ink);padding:6px 16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);font-weight:800}
 #time{font:400 24px "Dela Gothic One";background:var(--ink);color:#fff;min-width:96px;text-align:center}
 #time.low{background:var(--shu)}
 #mute{pointer-events:auto;margin-left:auto;border:0;cursor:pointer;font:800 14px "M PLUS 1p";min-height:40px}
-#info{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 50px);left:12px;font-size:14px;text-shadow:0 1px 3px #000;display:grid;gap:2px}
+#info{padding-left:2px;font-size:14px;text-shadow:0 1px 3px #000;display:grid;gap:2px}
 #state{font:400 18px "Dela Gothic One";color:var(--shu);text-shadow:0 2px 0 #000}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,20,.85) 100%)}
 #speed{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(180,220,255,.16) 100%)}
@@ -60,14 +63,20 @@ h1 b{color:var(--sky);font-weight:400}
 #stamFill{height:100%;width:100%;background:var(--sky);transition:background .2s}
 #stam.low #stamFill{background:var(--shu)}
 #stamLbl{position:absolute;left:12px;bottom:calc(38px + env(safe-area-inset-bottom));font:400 13px "Dela Gothic One";text-shadow:0 1px 3px #000}
-#fx{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 104px);left:12px;display:flex;gap:6px;flex-wrap:wrap}
+#fx{padding-left:2px;display:flex;gap:6px;flex-wrap:wrap}
+#fx:empty{display:none}
 #fx span{background:var(--sky);color:var(--ink);font:400 13px "Dela Gothic One";padding:3px 10px;transform:skewX(-10deg)}
 #navi{position:absolute;left:50%;top:22%;width:64px;height:64px;margin-left:-32px;display:none;filter:drop-shadow(0 2px 4px #000)}
 .opts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;max-width:640px}
 .tog{font:400 15px "Dela Gothic One";padding:10px 18px;border:0;cursor:pointer;background:rgba(244,246,251,.2);color:var(--paper);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:44px}
 .tog[aria-pressed=true]{background:var(--sky);color:var(--ink)}
 .card.rnd{background:linear-gradient(100deg,#ffe9a8,#f4f6fb)}
-@media(max-width:600px){#map{width:104px;height:104px}}
+@media(max-width:600px){#map{width:104px;height:104px}
+  /* 狭い画面：1段目＝時間・目標・BGM、2段目＝小判と逃げ切り。地図は1段目の下の右側、状態の文字は左側 */
+  #time{order:0}#goalTag{order:1;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mute{order:2;padding:6px 12px;font-size:13px}
+  #top .brk{display:block;order:3;flex-basis:100%;height:0}#scoreTag{order:4}
+  #info,#fx{max-width:calc(100% - 124px)}
+  #map{top:calc(max(10px,env(safe-area-inset-top)) + 58px)}}
 #dashBtn{position:absolute;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;border:3px solid var(--paper);background:rgba(10,18,48,.6);color:var(--paper);font:400 17px/1.15 "Dela Gothic One";pointer-events:auto;cursor:pointer;touch-action:none}
 #dashBtn.on{background:var(--sky);color:var(--ink);box-shadow:0 0 18px var(--sky)}
 #dashBtn.lock{opacity:.45}
@@ -91,9 +100,11 @@ h1 b{color:var(--sky);font-weight:400}
 <div id="speed"></div>
 <div id="vig"></div>
 <div id="hud">
-  <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><div class="tag" id="scoreTag">0点</div><button class="tag" id="mute">♪ BGM オン</button></div>
-  <div id="info"><span id="state"></span><span id="hint"></span></div>
-  <div id="fx"></div>
+  <div id="topcol">
+    <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><div class="tag" id="scoreTag">0点</div><button class="tag" id="mute">♪ BGM オン</button><span class="brk"></span></div>
+    <div id="info"><span id="state"></span><span id="hint"></span></div>
+    <div id="fx"></div>
+  </div>
   <svg id="navi" viewBox="-32 -32 64 64"><path d="M0-28 L18 14 L0 4 L-18 14Z" fill="#3ad6ff" stroke="#0a1230" stroke-width="3"/></svg>
   <div id="stamLbl">体力</div><div id="stam"><div id="stamFill"></div></div>
   <div id="stick"><div id="knob"></div></div>
@@ -105,7 +116,7 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6</span>
+  <span class="kari">仮タイトル・試作 v6.1</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -344,15 +355,73 @@ function buildCity() {
 // ===== v6：PLATEAU の建物（区画ごとに近くだけ読み込む）と、国土地理院の航空写真の地面 =====
 // 建物：sim/export_plateau.py が書き出した game/plateau/c_i_j.bin。読めなければ v5 の OSM の建物に戻す
 const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false};
-function plateauMats() {
-  const F = facadeTex(), m = {
-    conc: new THREE.MeshLambertMaterial({map: F.map, emissive: 0xffffff, emissiveMap: F.glow, emissiveIntensity: 0.9, side: THREE.DoubleSide}),
-    mach: new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04, side: THREE.DoubleSide}),
-    temple: new THREE.MeshLambertMaterial({map: plasterTex(), color: 0x8a6a50, side: THREE.DoubleSide}),
-    roof: new THREE.MeshLambertMaterial({map: roofTex(), side: THREE.DoubleSide}),
-    top: new THREE.MeshLambertMaterial({color: 0x55585e, side: THREE.DoubleSide}),
+// v6.1：外壁は 5 種類（ビル・マンション・町家・寺社・1階の店先）。建物ごとの色味は頂点色、
+// 窓明かりの割合は頂点の lit で持ち、窓ごとの点灯はシェーダーで決める（テクスチャを増やさずに見た目を散らす）
+// ビルの外壁：1タイル＝窓4列×4階。窓は暗いガラスで描き、明かりは発光マスク（窓の形）×点灯判定で足す
+function officeTex() {
+  const draw = mask => (g, W, H) => {
+    const c = W / 4;
+    g.fillStyle = mask ? "#000" : "#c4bfb5"; g.fillRect(0, 0, W, H);
+    if (!mask) { for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+      g.fillStyle = "#a29d93"; for (let r = 0; r < 4; r++) g.fillRect(0, r * c + c - 14, W, 14); }
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) {
+      const x = k * c + 12, y = r * c + 16, w = c - 24, h = c - 42;
+      if (mask) { g.fillStyle = "#fff"; g.fillRect(x + 3, y + 3, w - 6, h - 6); continue; }
+      const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, "#36415a"); gr.addColorStop(1, "#1d2330");
+      g.fillStyle = gr; g.fillRect(x, y, w, h); g.fillStyle = "#6a665e"; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h - 4, w, 4);
+    }
   };
-  return [m.conc, m.mach, m.temple, m.roof, m.top];   // group 0〜4 の順（export_plateau.py と同じ）
+  return {map: canvasTex(512, 512, draw(false), true), glow: canvasTex(512, 512, draw(true), true)};
+}
+// マンション：1タイル＝2戸×4階。大きな掃き出し窓の手前にベランダの手すり
+function aptTex() {
+  const draw = mask => (g, W, H) => {
+    const cw = W / 2, ch = H / 4;
+    g.fillStyle = mask ? "#000" : "#d8d2c6"; g.fillRect(0, 0, W, H);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 2; k++) {
+      const x = k * cw, y = r * ch;
+      if (mask) { g.fillStyle = "#fff"; g.fillRect(x + 16, y + 16, cw - 32, ch * 0.42); g.fillStyle = "#5a5a5a"; g.fillRect(x + 16, y + 16 + ch * 0.42, cw - 32, ch * 0.3); continue; }
+      g.fillStyle = "#2a3040"; g.fillRect(x + 16, y + 16, cw - 32, ch * 0.72);                 // 窓
+      g.fillStyle = "#4a4f5a"; g.fillRect(x + cw / 2 - 2, y + 16, 4, ch * 0.72);
+      g.fillStyle = "rgba(225,225,220,.92)"; g.fillRect(x + 4, y + 16 + ch * 0.42, cw - 8, 6);  // 手すり
+      g.fillStyle = "rgba(200,200,196,.55)"; g.fillRect(x + 4, y + 22 + ch * 0.42, cw - 8, ch * 0.3);
+      g.fillStyle = "#b9b3a7"; g.fillRect(x, y + ch - 10, cw, 10); g.fillRect(x, y, 6, ch);      // 床と戸境
+    }
+  };
+  return {map: canvasTex(256, 512, draw(false), true), glow: canvasTex(256, 512, draw(true), true)};
+}
+// 窓ごとの点灯：セル（窓）ごとの乱数が lit 以下なら灯す。色は電球色〜白をばらつかせる
+function litPatch(mat, cells, offLevel) {
+  mat.defines = Object.assign(mat.defines || {}, {LIT_CELLS: `vec2(${cells[0].toFixed(1)}, ${cells[1].toFixed(1)})`, LIT_OFF: offLevel.toFixed(2)});
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = "attribute float lit;\nvarying float vLit;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vLit = lit;");
+    sh.fragmentShader = "varying float vLit;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `
+#ifdef USE_EMISSIVEMAP
+  vec4 emissiveColor = texture2D( emissiveMap, vUv );
+  emissiveColor.rgb = emissiveMapTexelToLinear( emissiveColor ).rgb;
+  vec2 cellId = floor( vUv * LIT_CELLS );
+  // 建物ごとの種：頂点色を 0〜255 の整数に丸めて使う（補間の誤差で窓の中がざらつかないように）
+  vec3 sd = floor( vColor.rgb * 255.0 + 0.5 );
+  vec3 p3 = fract( vec3( cellId.xyx ) * 0.1031 + sd * vec3( 0.0123, 0.0371, 0.0517 ) );
+  p3 += dot( p3, p3.yzx + 33.33 );
+  float hv = fract( ( p3.x + p3.y ) * p3.z );
+  float on = step( hv, vLit );
+  vec3 warm = mix( vec3( 1.0, 0.76, 0.45 ), vec3( 0.92, 0.96, 1.0 ), fract( hv * 7.13 ) );
+  totalEmissiveRadiance *= emissiveColor.rgb * warm * ( on + LIT_OFF * ( 1.0 - on ) );
+#endif`);
+  };
+  return mat;
+}
+function plateauMats() {
+  const O = officeTex(), A = aptTex(), S = shopTex(), DS = THREE.DoubleSide;
+  const office = litPatch(new THREE.MeshLambertMaterial({map: O.map, emissive: 0xffffff, emissiveMap: O.glow, emissiveIntensity: 1.0, vertexColors: true, side: DS}), [4, 4], 0);
+  const apt = litPatch(new THREE.MeshLambertMaterial({map: A.map, emissive: 0xffffff, emissiveMap: A.glow, emissiveIntensity: 0.9, vertexColors: true, side: DS}), [2, 4], 0);
+  const shop = litPatch(new THREE.MeshLambertMaterial({map: S, emissive: 0xffffff, emissiveMap: S, emissiveIntensity: 0.8, vertexColors: true, side: DS}), [4, 1], 0.12);
+  const mach = new THREE.MeshLambertMaterial({map: machiyaTex(), emissive: 0x150c04, vertexColors: true, side: DS});
+  const temple = new THREE.MeshLambertMaterial({map: plasterTex(), color: 0x8a6a50, vertexColors: true, side: DS});
+  const roof = new THREE.MeshLambertMaterial({map: roofTex(), vertexColors: true, side: DS});
+  const top = new THREE.MeshLambertMaterial({color: 0x55585e, vertexColors: true, side: DS});
+  return [office, mach, temple, roof, top, apt, shop];   // group 0〜6 の順（export_plateau.py と同じ）
 }
 function plateauChunkMesh(buf, i, j) {
   const dv = new DataView(buf), C = PL.idx.chunk, ox = (i + 0.5) * C, oy = (j + 0.5) * C, grp = new THREE.Group();
@@ -362,13 +431,16 @@ function plateauChunkMesh(buf, i, j) {
     const P = new Int16Array(buf.slice(off, off + n * 6)); off += n * 6;
     const U = new Int16Array(buf.slice(off, off + n * 4)); off += n * 4;
     const N = new Int8Array(buf.slice(off, off + n * 3)); off += n * 3; if ((n * 3) % 2) off += 1;
+    const Cl = new Uint8Array(buf, off, n * 4); off += n * 4;
     if (!n) continue;
-    const p = new Float32Array(n * 3), u = new Float32Array(n * 2), nr = new Float32Array(n * 3);
+    const p = new Float32Array(n * 3), u = new Float32Array(n * 2), nr = new Float32Array(n * 3), col = new Uint8Array(n * 3), lit = new Uint8Array(n);
     for (let k = 0; k < n; k++) { p[k * 3] = P[k * 3] / 10 + ox; p[k * 3 + 1] = P[k * 3 + 1] / 10; p[k * 3 + 2] = -(P[k * 3 + 2] / 10 + oy);
-      nr[k * 3] = N[k * 3] / 127; nr[k * 3 + 1] = N[k * 3 + 1] / 127; nr[k * 3 + 2] = -N[k * 3 + 2] / 127; }
+      nr[k * 3] = N[k * 3] / 127; nr[k * 3 + 1] = N[k * 3 + 1] / 127; nr[k * 3 + 2] = -N[k * 3 + 2] / 127;
+      col[k * 3] = Cl[k * 4]; col[k * 3 + 1] = Cl[k * 4 + 1]; col[k * 3 + 2] = Cl[k * 4 + 2]; lit[k] = Cl[k * 4 + 3]; }
     for (let k = 0; k < n * 2; k++) u[k] = U[k] / 64;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(p, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nr, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(u, 2));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true)); geo.setAttribute("lit", new THREE.BufferAttribute(lit, 1, true));
     geo.computeBoundingSphere(); grp.add(new THREE.Mesh(geo, PL.mats[g]));
   }
   return grp;
@@ -618,7 +690,8 @@ function buildWorld() {
   for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
-  window.__dev = () => ({scene, cam, ren, game, PL});   // 確認用（コンソールから見た目・重さを調べる）
+  // 確認用：URL に ?dev を付けたときだけ、コンソールから __dev() で scene などを見られる
+  if (new URLSearchParams(location.search).has("dev")) window.__dev = () => ({scene, cam, ren, game, PL});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
