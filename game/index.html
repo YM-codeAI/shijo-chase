@@ -119,7 +119,7 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.4</span>
+  <span class="kari">仮タイトル・試作 v6.5</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -184,14 +184,14 @@ const ORDER = ["C10","C02","C08","C07"];
 // 速さ：走る 7.5m/s、全力 9.5m/s。鬼は模擬プレイと同じ比率で速くした
 // 速さ：ふつうに走る 6.0m/s、ダッシュ 11m/s（体力を使う）。追跡中の鬼はふつうより少し速い
 const LIMIT = 150, WAIT = 6, HINT = 35, VRUN = 6.0, VDASH = 11.0, VC = 6.6, VG = 6.0, VH = 5.0;
-const ST_MAX = 100, ST_DRAIN = 20, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4;
+const ST_MAX = 100, ST_DRAIN = 40 / 3, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4;
 // 鬼の見つけ方：近くなら道に関係なく見つける。同じ通りなら遠くからでも見つける。
 // v6.2：最初に見つけるまでは同じ通りでも 80m まで、寄ってくる速さも探すときの速さにする（スタート直後に見つかりすぎないように）
 const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: true, grace: 4};   // ONI_TUNE はローカル確認で切り替えて比べる用
 // スコア：速さ（残り時間・近道）とスリル（逃げ切り）の両方を評価。小判で上乗せ
 const MULT = {C10: 1.0, C02: 1.2, C08: 1.2, C07: 1.5, RND: 1.2}, COIN = 100, CHEST = 500, COINS_N = 12;
 const ITEMS = {navi: ["ナビ", "#3ad6ff"], speed: ["加速", "#ffd23a"], heal: ["回復", "#3aff8a"], stop: ["鬼ストップ", "#ff7ad9"]};
-let D, adj, pos, game = null, scene, cam, ren, oniMeshes = [], goalGroup, signGroup, itemGroup, egrid, ngrid, itemsOn = true;
+let D, adj, pos, game = null, scene, cam, ren, oniMeshes = [], goalGroup, signGroup, itemGroup, egrid, ngrid, LIVE, itemsOn = true;
 const SAVED_ITEMS = (() => { try { return JSON.parse(localStorage.getItem("shijo-chase-settings") || "{}").items; } catch (_) { return undefined; } })();
 if (SAVED_ITEMS === false) itemsOn = false;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -217,7 +217,14 @@ function init() {
   // 歩ける範囲（道の帯）と最寄りの交差点を引くための格子
   egrid = new Map(); ngrid = new Map(); const C = 20, key = (x, y) => Math.floor(x / C) + "," + Math.floor(y / C);
   D.edges.forEach(([a, b, nm, h], i) => { const L = dist(pos[a], pos[b]); for (let k = 0; k <= Math.ceil(L / 8); k++) { const f = Math.min(1, k * 8 / L), x = pos[a][0] + (pos[b][0]-pos[a][0]) * f, y = pos[a][1] + (pos[b][1]-pos[a][1]) * f, kk = key(x, y); if (!egrid.has(kk)) egrid.set(kk, new Set()); egrid.get(kk).add(i); } });
-  pos.forEach(([x, y], i) => { const kk = key(x, y); if (!ngrid.has(kk)) ngrid.set(kk, []); ngrid.get(kk).push(i); });
+  // v6.5：コースがつながる道の網（一番大きいまとまり）だけを使う。v6.4 で建物に掛かる小道を外したため、どこにもつながらない点が残り、
+  // 40秒後に増える鬼がそこに出ると、進む道が無くて止まっていた（ゲームが進まなくなる）
+  LIVE = new Uint8Array(pos.length); { const seen = new Int32Array(pos.length).fill(-1); let best = -1, bestN = 0;
+    for (let s = 0; s < pos.length; s++) { if (seen[s] >= 0) continue; const st = [s]; seen[s] = s; let n = 0;
+      while (st.length) { const u = st.pop(); n++; for (const e of adj[u]) if (seen[e.to] < 0) { seen[e.to] = s; st.push(e.to); } }
+      if (n > bestN) { bestN = n; best = s; } }
+    for (let i = 0; i < pos.length; i++) LIVE[i] = seen[i] === best ? 1 : 0; }
+  pos.forEach(([x, y], i) => { if (!LIVE[i]) return; const kk = key(x, y); if (!ngrid.has(kk)) ngrid.set(kk, []); ngrid.get(kk).push(i); });
   const cs = ORDER.map(id => D.courses.find(c => c.id === id)).filter(Boolean);
   $("list").innerHTML = `<button class="card rnd" data-id="RND"><span class="id">??</span><span><span class="g">ランダム</span><br><span class="m">検証済みのコースから毎回ちがう組み合わせ</span></span><span class="lv n">運しだい</span></button>` + cs.map(c => `<button class="card" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span><span><span class="g">${esc(c.goal)}へ行け</span><br><span class="m">最短 約${esc(c.L0)}m</span></span><span class="lv ${LV[c.id][0]}">${LV[c.id][1]}</span></button>`).join("");
   $("list").querySelectorAll(".card").forEach(b => b.onclick = () => start(b.dataset.id));
@@ -256,7 +263,7 @@ function nodeHalfW(n) {
 }
 // 最寄りの点。周り 60m に無ければ全体から探す（v6.1 までは見つからないと 0 番＝地図の端を返し、進み具合や鬼の追跡が狂っていた）
 function nearestNode(x, y) { let best = -1, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; }
-  for (let i = 0; i < pos.length; i++) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } return best; }
+  for (let i = 0; i < pos.length; i++) { if (!LIVE[i]) continue; const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } return best; }
 
 // ===== v5：街並みのリアル化（実在の建物・町家・ビル・路面・電柱・袖看板）と、写実寄りの昔話の鬼 =====
 // テクスチャはすべてページ内で描く（外部の画像は読み込めないため）
@@ -669,8 +676,8 @@ function buildStreets(scene) {
   scene.add(cw.mesh(new THREE.MeshBasicMaterial({map: st, transparent: true, depthWrite: false})));
   // 電柱と電線（細い道）
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.17, 10, 6), new THREE.MeshLambertMaterial({color: 0x8a867c}), D.poles.length);
-  const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.12, 0.12), new THREE.MeshLambertMaterial({color: 0x55524c}), D.poles.length);
+  const pole = inst(new THREE.CylinderGeometry(0.13, 0.17, 10, 6), new THREE.MeshLambertMaterial({color: 0x8a867c}), D.poles.length);
+  const arm = inst(new THREE.BoxGeometry(1.6, 0.12, 0.12), new THREE.MeshLambertMaterial({color: 0x55524c}), D.poles.length);
   D.poles.forEach(([x, y, a], i) => { m.makeTranslation(x, 5, -y); pole.setMatrixAt(i, m); e.set(0, a + Math.PI / 2, 0); q.setFromEuler(e); m.compose(new THREE.Vector3(x, 9.2, -y), q, new THREE.Vector3(1, 1, 1)); arm.setMatrixAt(i, m); });
   scene.add(pole, arm);
   const wv = [];
@@ -682,13 +689,13 @@ function buildStreets(scene) {
   // 街灯（大通り）：柱＋灯り
   // v6.4：街灯の位置は sim/fit_roads.py が帯の端（建物の壁）から 0.5m 内側に決める
   const lamps = D.lamps || [];
-  const lp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), new THREE.MeshLambertMaterial({color: 0x3c3f45}), lamps.length);
-  const lb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({color: 0xfff1c8}), lamps.length);
+  const lp = inst(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), new THREE.MeshLambertMaterial({color: 0x3c3f45}), lamps.length);
+  const lb = inst(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({color: 0xfff1c8}), lamps.length);
   lamps.forEach(([x, y], i) => { m.makeTranslation(x, 3, -y); lp.setMatrixAt(i, m); m.makeTranslation(x, 6.1, -y); lb.setMatrixAt(i, m); });
   scene.add(lp, lb);
   // 光だまり（地面の柔らかい光）
   const pool = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,225,160,.5)"); gr.addColorStop(1, "rgba(255,225,160,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
-  const pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), lamps.length);
+  const pm = inst(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), lamps.length);
   e.set(-Math.PI / 2, 0, 0); q.setFromEuler(e); lamps.forEach(([x, y], i) => { m.compose(new THREE.Vector3(x, 0.06, -y), q, new THREE.Vector3(1, 1, 1)); pm.setMatrixAt(i, m); }); scene.add(pm);
 }
 
@@ -800,6 +807,9 @@ const SG = {items: [], pages: [], meshes: [], hidden: () => false};
 let NISHIKI = [];   // 錦市場の屋根（コースの看板を屋根の下に下げるのに使う）
 const SIGN_FONT = '"M PLUS 1p", "Hiragino Sans", "Yu Gothic", sans-serif';
 // 看板を1枚登録する。px＝絵の大きさ、quads＝置き場所 [{x, y, z, ang, w, h}]（ang は面が向く方向、w×h は m）
+// v6.5：three.js r128 の InstancedMesh は、見えるかどうかを原点に置いた元の形だけで判定する。原点が画面の外だと、
+// 遠くに並べた柱（交差点名の標識・電柱・街灯など）がまとめて消え、標識だけが浮いて見えていた。判定をやめて常に描く
+function inst(geo, mat, n) { const o = new THREE.InstancedMesh(geo, mat, n); o.frustumCulled = false; return o; }
 function addSign(text, px, draw, quads) { SG.items.push({text, px, draw, quads}); }
 function fitText(g, t, maxW, size, weight) { let fs = size; g.font = `${weight} ${fs}px ${SIGN_FONT}`; while (fs > 8 && g.measureText(t).width > maxW) { fs -= 1; g.font = `${weight} ${fs}px ${SIGN_FONT}`; } return fs; }
 // 横書きの看板の描き方（店・銀行・駅など）
@@ -884,11 +894,23 @@ function buildReal(R) {
     addSign(text, [80, 320], vertDraw("#f6f1e6", "#7a1414", "#7a1414")(text), [{x, y, z, ang: ang + Math.PI / 2, w, h}, {x, y, z, ang: ang - Math.PI / 2, w, h}]);
   // 交差点名の標識：青地に白。日本語の下にローマ字。柱に付けて高さ 4.6m
   const poleM = new THREE.Matrix4(), xs = R.xsigns;
-  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 6), new THREE.MeshLambertMaterial({color: 0x9a9ea4}), Math.max(1, xs.length));
+  const xsMat = new THREE.MeshLambertMaterial({color: 0x9a9ea4}), n1 = Math.max(1, xs.length);
+  const poles = inst(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 6), xsMat, n1);
+  const backs = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({color: 0x6c7078}), n1);   // 標識の裏板と縁
   // v6.4：柱は歩道の端（壁から 0.35m）、標識は柱から道の中ほどへ張り出す。ローマ字は出さない（公的な表示は日本語にそろえる）
-  xs.forEach(([x, y, ang, ja, ro, h, px, py], i) => { poleM.makeTranslation(px ?? x, 2.8, -(py ?? y)); poles.setMatrixAt(i, poleM);
+  // v6.5：標識が浮いて見えないように、柱の上から標識の上下の縁を通る腕を2本渡し、裏に板を付ける（標識の端は柱に付ける）
+  const qq = new THREE.Quaternion(), ee = new THREE.Euler(), V = (a, b, c) => new THREE.Vector3(a, b, c);
+  const armsM = [];
+  xs.forEach(([x, y, ang, ja, ro, h, px0, py0], i) => { const px = px0 ?? x, py = py0 ?? y;
+    poleM.makeTranslation(px, 2.8, -py); poles.setMatrixAt(i, poleM);
+    const dx = x - px, dy = y - py, L = Math.hypot(dx, dy), ux = L ? dx / L : 1, uy = L ? dy / L : 0, len = L + 1.15;   // 柱 → 標識の向こうの端
+    ee.set(0, Math.atan2(uy, ux), 0); qq.setFromEuler(ee);
+    for (const z of [5.2, 4.36]) armsM.push(new THREE.Matrix4().compose(V(px + ux * len / 2, z, -(py + uy * len / 2)), qq, V(len, 1, 1)));
+    const nx = Math.cos(ang), ny = Math.sin(ang); ee.set(0, ang, 0); qq.setFromEuler(ee);
+    backs.setMatrixAt(i, new THREE.Matrix4().compose(V(x - nx * 0.03, 4.78, -(y - ny * 0.03)), qq, V(0.05, 0.84, 2.38)));
     addSign(ja, [256, 84], boardDraw("#1f4fa8", "#ffffff")(ja), [{x, y, z: 4.4, ang, w: 2.3, h: 0.76}]); });
-  poles.count = xs.length; scene.add(poles);
+  const arms2 = inst(new THREE.BoxGeometry(1, 0.08, 0.08), xsMat, Math.max(1, armsM.length)); armsM.forEach((m4, i) => arms2.setMatrixAt(i, m4));
+  poles.count = backs.count = xs.length; arms2.count = armsM.length; scene.add(poles, arms2, backs);
   // 地下鉄・阪急の出入口：屋根と側壁の小屋＋駅名の看板（地下鉄は緑、阪急はえんじ）
   const ex = new Buf(); ex.c = [255, 255, 255, 0];
   const exitMat = new THREE.MeshLambertMaterial({color: 0x6e737a, emissive: 0x1a1c20, side: THREE.DoubleSide});
@@ -923,7 +945,7 @@ function buildReal(R) {
   }
   for (const c of R.arcol || []) cols.push(c);
   if (roofB.p.length) { scene.add(roofB.mesh(arcMat)); scene.add(fasB.mesh(fasMat));
-    const cm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 5.3, 6), new THREE.MeshLambertMaterial({color: 0xd8dce2}), cols.length);
+    const cm = inst(new THREE.CylinderGeometry(0.12, 0.12, 5.3, 6), new THREE.MeshLambertMaterial({color: 0xd8dce2}), cols.length);
     cols.forEach(([x, y], i) => { poleM.makeTranslation(x, 2.65, -y); cm.setMatrixAt(i, poleM); }); scene.add(cm); }
   // 錦市場：錦小路通の上の、色ガラスの山形の屋根（赤・黄・緑）と、東西の入口の看板
   const nTex = canvasTex(256, 32, (g, W, H) => { const c = ["#c8321e", "#e8b01e", "#2f8a3a", "#e8b01e"]; for (let k = 0; k < 8; k++) { g.fillStyle = c[k % 4]; g.fillRect(k * 32, 0, 32, H); } g.fillStyle = "rgba(40,30,20,.6)"; for (let k = 0; k < 8; k++) g.fillRect(k * 32, 0, 2, H); }, true);
@@ -980,7 +1002,7 @@ function buildWorld() {
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -1034,10 +1056,8 @@ function plate(lines, bg, fg, w) {
 }
 
 // ---- 音：BGM（自動生成）と効果音。BGMと効果音は別々に切れる・音量も別々 ----
-// v6.3：ふだんは落ち着いた京都の夜（陽音階の琴の爪弾き、柔らかい和音、尺八風の笛、水琴窟のような響き）。
-// 鬼に追われている間だけ、都節音階・和太鼓・低い唸りが入り、速くなる（tension → mood で切り替える）
 const AU = {ctx: null, sfxOn: saved.sfx !== false, bgm: saved.bgm !== false, bgmVol: saved.bgmVol ?? 70, sfxVol: saved.sfxVol ?? 80,
-  master: null, music: null, sfx: null, rev: null, step: 0, next: 0, timer: 0, tension: 0, mood: 0, drone: null, chord: 0};
+  master: null, music: null, sfx: null, rev: null, step: 0, next: 0, timer: 0, tension: 0, mood: 0, drone: null, sec: "calm", nb: null};
 const sfxGain = () => AU.sfxOn ? 0.9 * AU.sfxVol / 100 : 0, bgmGain = () => 0.6 * AU.bgmVol / 100;
 function audioStart() {
   if (!AU.ctx) { try {
@@ -1054,7 +1074,10 @@ function audioStart() {
   if (AU.ctx.state === "suspended") AU.ctx.resume().catch(() => {});
   if (!AU.timer) { AU.next = AU.ctx.currentTime + 0.1; AU.timer = setInterval(sched, 25); }
 }
+// v6.5：音の部品は、音が鳴る状態（running）のときだけ作る。止まったまま（画面に触れる前など）作ると、時計が進まず消えないまま溜まる
+const live = () => AU.ctx && AU.ctx.state === "running";
 function voice(f, t, dur, type, vol, cut, bus, wet, att) {
+  if (!live()) return;
   const C = AU.ctx, o = C.createOscillator(), g = C.createGain(), lp = C.createBiquadFilter();
   o.type = type; o.frequency.setValueAtTime(f, t); lp.type = "lowpass"; lp.frequency.value = cut;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + (att || 0.005)); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
@@ -1062,79 +1085,99 @@ function voice(f, t, dur, type, vol, cut, bus, wet, att) {
   o.start(t); o.stop(t + dur + 0.05); return o;
 }
 const tone = (f, t, dur, type, vol, cut) => voice(f, t, dur, type, vol, cut, AU.sfx, 0.2);
-function noiseHit(t, dur, vol, type, freq, bus, wet) {
-  const C = AU.ctx, n = C.createBufferSource(), b = C.createBuffer(1, Math.ceil(C.sampleRate * dur), C.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const f = C.createBiquadFilter(), g = C.createGain(); f.type = type; f.frequency.value = freq; n.buffer = b;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); n.connect(f).connect(g).connect(bus);
-  if (wet && AU.rev) { const w = C.createGain(); w.gain.value = wet; g.connect(w).connect(AU.rev); } n.start(t);
-}
-// 和太鼓：音程が下がる低い胴鳴り＋皮の打撃音（追われているときだけ）
-function taiko(t, vol) {
-  const C = AU.ctx, o = C.createOscillator(), g = C.createGain();
-  o.type = "sine"; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.35);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.6); o.connect(g).connect(AU.music);
-  const w = C.createGain(); w.gain.value = 0.3; g.connect(w).connect(AU.rev); o.start(t); o.stop(t + 0.7);
-  noiseHit(t, 0.08, vol * 0.45, "lowpass", 900, AU.music, 0.25);
-}
-// 琴の爪弾き：三角波＋倍音。高い所を削って柔らかく
-function koto(f, t, vol) { voice(f, t, 1.8, "triangle", vol, 2400, AU.music, 0.55); voice(f * 2, t, 0.6, "sine", vol * 0.25, 3000, AU.music, 0.5); }
-// 尺八風の笛：ゆっくり立ち上がる正弦波に、遅れてかかるビブラートと息の音
-function fue(f, t, dur, vol) {
-  const C = AU.ctx, o = C.createOscillator(), g = C.createGain(), v = C.createOscillator(), vg = C.createGain();
-  o.type = "sine"; o.frequency.setValueAtTime(f * 0.985, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.25);
-  v.frequency.value = 5.2; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.012, t + dur * 0.6); v.connect(vg).connect(o.frequency);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.35); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  o.connect(g).connect(AU.music); const w = C.createGain(); w.gain.value = 0.7; g.connect(w).connect(AU.rev);
-  o.start(t); v.start(t); o.stop(t + dur + 0.05); v.stop(t + dur + 0.05);
-  noiseHit(t, 0.35, vol * 0.25, "bandpass", f * 2, AU.music, 0.4);
-}
-// 水琴窟のような高い響き（まれに）
-const drip = (t, vol) => { const f = mtof(86 + [0, 2, 4, 7, 9][(Math.random() * 5) | 0]); voice(f, t, 2.6, "sine", vol, 6000, AU.music, 0.95); voice(f * 2.76, t, 0.8, "sine", vol * 0.3, 8000, AU.music, 0.9); };
-// 下地：落ち着いた和音（ふだん）と、追われているときの低い唸り。音量は sched で mood に合わせて動かす
-function droneOn() {
-  if (!AU.ctx || AU.drone) return; const C = AU.ctx, t = C.currentTime;
-  const pad = C.createGain(); pad.gain.setValueAtTime(0.0001, t); pad.gain.exponentialRampToValueAtTime(0.05, t + 3);
-  const plp = C.createBiquadFilter(); plp.type = "lowpass"; plp.frequency.value = 700; plp.connect(pad).connect(AU.music);
-  const pw = C.createGain(); pw.gain.value = 0.6; pad.connect(pw).connect(AU.rev);
-  const pads = [0, 1, 2].map(() => { const o = C.createOscillator(); o.type = "triangle"; o.connect(plp); o.start(); return o; });
-  const low = C.createGain(); low.gain.value = 0.0001;
-  const llp = C.createBiquadFilter(); llp.type = "lowpass"; llp.frequency.value = 220; llp.Q.value = 3; llp.connect(low).connect(AU.music);
-  const los = [36.71, 36.95, 55.0].map(f => { const o = C.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(llp); o.start(); return o; });
-  AU.drone = {pad, pads, low, llp, os: [...pads, ...los]}; AU.mood = 0; padChord(t);
-}
-function droneOff() { if (!AU.drone) return; const t = AU.ctx.currentTime, d = AU.drone;
-  for (const g of [d.pad, d.low]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2); }
-  d.os.forEach(o => o.stop(t + 1.3)); AU.drone = null; }
-// 陽音階（D, E, G, A, B）と都節音階（D, E♭, G, A, B♭）。和音は4小節ごとに変える
-const YO = [62, 64, 67, 69, 71, 74, 76, 79], MIYAKO = [50, 51, 55, 57, 58, 62, 63, 67, 69, 70];
-const CHORDS = [[50, 57, 64], [55, 62, 69], [52, 59, 67], [57, 64, 71]];
+// v6.5：8bit 系の和風エレクトロ。矩形波（パルス幅 12.5%・25%・50%）・三角波・ノイズだけのチップチューン
+// ふだんは陽音階（D・E・G・A・B）の明るい旋律、約132拍/分。鬼に追われている間は都節音階（D・E♭・G・A・B♭）の旋律に替わり、
+// 約170拍/分まで上がって、ノイズの太鼓（締太鼓・大太鼓の連打）が強くなる（tension → mood で切り替える。上がるのは速く、下がるのはゆっくり）
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
-function padChord(t) { const d = AU.drone; if (!d) return; const ch = CHORDS[AU.chord % CHORDS.length]; d.pads.forEach((o, i) => o.frequency.setTargetAtTime(mtof(ch[i]), t, 0.8)); }
-const TAIKO = [[1, 0, 0, 0, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0.4, 0, 0, 0.6, 0, 1, 0, 0.4, 0, 0.7, 0, 0.5, 0], [1, 0.3, 0.5, 0.3, 0.8, 0.3, 0.6, 0.3, 1, 0.3, 0.6, 0.3, 0.9, 0.5, 0.7, 0.6]];
+const WAVES = {};
+function pulseWave(duty) {   // 矩形波（パルス幅 duty）の倍音
+  if (WAVES[duty]) return WAVES[duty];
+  const N = 48, re = new Float32Array(N), im = new Float32Array(N);
+  for (let n = 1; n < N; n++) re[n] = 2 * Math.sin(Math.PI * n * duty) / (Math.PI * n);
+  return (WAVES[duty] = AU.ctx.createPeriodicWave(re, im));
+}
+// チップの音：立ち上がりは即、音の長さの間は保って、最後だけ短く切る（ファミコン風）
+function chip(f, t, dur, wave, vol, bus, slide) {
+  if (!live()) return;
+  const C = AU.ctx, o = C.createOscillator(), g = C.createGain();
+  if (typeof wave === "number") o.setPeriodicWave(pulseWave(wave)); else o.type = wave;
+  o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + dur);
+  const rel = Math.min(0.04, dur * 0.3);
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol * 0.8, t + dur - rel); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(bus || AU.music); o.start(t); o.stop(t + dur + 0.02);
+}
+// ノイズ：1秒分を一度だけ作って使い回す。長い周期（ザー）と短い周期（金属っぽいチッ）の2種類
+function noiseBuf(kind) {
+  if (AU.nb && AU.nb[kind]) return AU.nb[kind];
+  const C = AU.ctx, b = C.createBuffer(1, C.sampleRate, C.sampleRate), d = b.getChannelData(0);
+  if (kind === "short") { const p = []; for (let i = 0; i < 93; i++) p.push(Math.random() < 0.5 ? -1 : 1); for (let i = 0; i < d.length; i++) d[i] = p[((i / 3) | 0) % 93]; }
+  else { let v = 1; for (let i = 0; i < d.length; i++) { if (i % 2 === 0) v = Math.random() < 0.5 ? -1 : 1; d[i] = v; } }
+  (AU.nb = AU.nb || {})[kind] = b; return b;
+}
+function noiseHit(t, dur, vol, type, freq, bus, kind) {
+  if (!live()) return;
+  const C = AU.ctx, n = C.createBufferSource(), f = C.createBiquadFilter(), g = C.createGain();
+  n.buffer = noiseBuf(kind || "long"); f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); n.connect(f).connect(g).connect(bus || AU.music);
+  n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.02);
+}
+// 太鼓：三角波の音程を急に下げた胴鳴り＋ノイズの皮の音。締太鼓はノイズだけの短い音
+function taiko(t, vol, bus) { chip(150, t, 0.16, "triangle", vol, bus, 0.3); noiseHit(t, 0.12, vol * 0.5, "lowpass", 1400, bus); }
+const shime = (t, vol) => noiseHit(t, 0.07, vol, "bandpass", 2600, AU.music);
+const hat = (t, vol) => noiseHit(t, 0.03, vol, "highpass", 7000, AU.music, "short");
+// 結果画面などの短い音（琴の代わりのチップの音）
+function koto(f, t, vol) { chip(f, t, 0.18, 0.25, vol * 0.5, AU.sfx); chip(f * 2, t + 0.02, 0.12, 0.125, vol * 0.25, AU.sfx); }
+function droneOn() { if (!AU.ctx || AU.drone) return; AU.drone = true; AU.mood = 0; AU.step = 0; AU.next = Math.max(AU.next, AU.ctx.currentTime + 0.05); }
+function droneOff() { AU.drone = null; }
+// 旋律（1小節＝16分音符16個）。数字＝音（MIDI）、0＝休み、null＝前の音を伸ばす
+const _ = null;
+const CALM = [   // 陽音階。明るく跳ねる 8小節
+  [74, _, 76, _, 79, _, 81, _, 83, _, 81, 79, 81, _, _, 0],
+  [79, _, 76, _, 74, _, 76, 79, 76, _, _, _, 0, _, 71, 74],
+  [74, _, 76, _, 79, _, 81, _, 86, _, 83, 81, 83, _, _, 0],
+  [81, _, 79, 76, 79, _, 81, _, 74, _, _, _, 0, _, 74, 76],
+  [79, _, 79, 81, 83, _, 81, 79, 81, _, 79, 76, 74, _, _, 0],
+  [71, _, 74, _, 76, _, 79, _, 76, _, 74, _, 71, _, _, 0],
+  [69, _, 71, 74, 76, _, 79, _, 81, _, 83, _, 86, _, 83, _],
+  [81, _, 79, _, 76, _, 79, _, 74, _, _, _, _, _, 0, 0]];
+const CALM_BASS = [50, 43, 50, 45, 43, 47, 45, 50];   // 小節ごとの根音（D・G・D・A・G・B・A・D）
+const CHASE = [  // 都節音階。細かく刻んで急かす 4小節
+  [74, 0, 75, 74, 0, 70, 69, 0, 74, 0, 75, 79, 81, 79, 75, 0],
+  [74, 0, 75, 74, 0, 70, 69, 0, 67, 0, 69, 70, 69, _, 0, 0],
+  [81, 0, 82, 81, 79, 0, 75, 0, 79, 0, 81, 82, 86, _, 82, 81],
+  [79, _, 75, _, 74, _, 70, _, 69, _, 70, _, 74, _, 0, 0]];
+const CHASE_BASS = [50, 50, 43, 45];
+const noteLen = (bar, s) => { let k = 1; while (s + k < 16 && bar[s + k] === null) k++; return k; };
 function sched() {
-  if (!AU.ctx || !game || game.done || !AU.bgm) return;
-  // mood：追われている度合い（0＝落ち着いた夜、1＝追われている）。上がるのは速く、下がるのはゆっくり
+  if (!live() || !game || game.done || !AU.bgm || !AU.drone) return;
   const tn = AU.tension, now = AU.ctx.currentTime;
   AU.mood += ((tn > 0.45 ? 1 : tn > 0.2 ? 0.4 : 0) - AU.mood) * (tn > AU.mood ? 0.08 : 0.01);
-  const md = AU.mood, d = AU.drone;
-  if (d) { d.pad.gain.setTargetAtTime(0.05 * (1 - md * 0.8), now, 0.6); d.low.gain.setTargetAtTime(0.0001 + md * 0.13, now, 0.4); d.llp.frequency.setTargetAtTime(200 + md * 700, now, 0.5); }
-  const spb = 60 / (66 + md * 50) / 4;
+  if (AU.next < now - 0.2) AU.next = now + 0.02;   // タブが裏に回っていたら、まとめて鳴らさない
+  const md = AU.mood, spb = 60 / (132 + md * 38) / 4;
   while (AU.next < now + 0.12) {
     const t = AU.next, s = AU.step % 16, bar = (AU.step / 16) | 0;
-    if (s === 0 && bar % 4 === 0) { AU.chord++; padChord(t); }
-    if (md < 0.5) {
-      // 落ち着いた夜：ゆったりした琴、ときどき笛と水の響き
-      if (s % 4 === 0 && Math.random() < 0.55) koto(mtof(YO[(Math.random() * YO.length) | 0]), t, 0.07);
-      if (s === 6 && Math.random() < 0.25) koto(mtof(YO[(Math.random() * 5) | 0] - 12), t, 0.05);
-      if (s === 0 && bar % 8 === 2) fue(mtof(YO[[1, 2, 3, 5][(Math.random() * 4) | 0]]), t, spb * 22, 0.045);
-      if (s === 10 && Math.random() < 0.12) drip(t, 0.03);
+    // 曲の切り替えは小節の頭だけ（追われ始めは即、落ち着くのはゆっくり）
+    if (s === 0) AU.sec = md >= 0.5 ? "chase" : "calm";
+    const chase = AU.sec === "chase", mel = chase ? CHASE[bar % 4] : CALM[bar % 8], root = chase ? CHASE_BASS[bar % 4] : CALM_BASS[bar % 8];
+    // 主旋律：25% の矩形波。少し遅らせた 12.5% の矩形波を重ねて厚みを出す
+    const n = mel[s];
+    if (n) { const d = noteLen(mel, s) * spb; chip(mtof(n), t, d, 0.25, chase ? 0.07 : 0.06); chip(mtof(n) * 1.004, t + spb * 0.5, Math.max(spb, d - spb * 0.5), 0.125, 0.025); }
+    // ベース：三角波。ふだんは8分音符で根音とオクターブ、追われているときは16分で刻む
+    if (chase) chip(mtof(root + (s % 4 === 2 ? 12 : 0)), t, spb * 0.9, "triangle", 0.16);
+    else if (s % 2 === 0) chip(mtof(root + ([0, 12, 7, 12][(s >> 1) % 4])), t, spb * 1.8, "triangle", 0.15);
+    // 伴奏のアルペジオ：50% の矩形波を小さく（根音・5度・オクターブ・9度）
+    if (s % 2 === 1) chip(mtof(root + 24 + [0, 7, 12, 14][((s >> 1) + bar) % 4]), t, spb * 0.7, 0.5, chase ? 0.012 : 0.016);
+    // 太鼓（ノイズ）。追われているときは大太鼓の連打と締太鼓が強くなる
+    const k = 0.5 + md * 0.5;
+    if (!chase) {
+      if (s === 0 || s === 8 || s === 10) taiko(t, 0.22);
+      if (s === 4 || s === 12) shime(t, 0.09);
+      if (s % 2 === 0) hat(t, 0.03);
     } else {
-      // 追われている：都節音階の琴を速く刻み、太鼓が入る
-      const pat = TAIKO[md > 0.85 ? 2 : 1];
-      if (pat[s]) taiko(t, 0.5 * pat[s] * (0.6 + md * 0.5));
-      if (s % 2 === 0 && Math.random() < 0.6) koto(mtof(MIYAKO[(Math.random() * MIYAKO.length) | 0]), t, 0.07);
-      if (s % 2 === 1 && md > 0.8) noiseHit(t, 0.03, 0.06, "highpass", 3500, AU.music, 0.1);
+      if (s % 4 === 0 || s === 6 || s === 14) taiko(t, 0.3 * k + 0.1);
+      if (s === 4 || s === 12) shime(t, 0.2 * k);
+      else if (s % 2 === 1 && bar % 2 === 1) shime(t, 0.07 * k);
+      hat(t, s % 2 ? 0.025 : 0.04);
     }
     AU.next += spb; AU.step++;
   }
@@ -1345,7 +1388,7 @@ function step(dt) {
   // 鬼が増える
   if (g.t >= g.nextOni && g.onis.length < ONI_MAX) {
     g.nextOni += ONI_EVERY;
-    const far = []; for (let i = 0; i < pos.length; i++) { const d = dist(pos[i], pp); if (d > 150 && d < 260) far.push(i); }
+    const far = []; for (let i = 0; i < pos.length; i++) { if (!LIVE[i]) continue; const d = dist(pos[i], pp); if (d > 150 && d < 260) far.push(i); }
     if (far.length) { g.onis.push(g.mkOni(far[(Math.random() * far.length) | 0], nearestNode(g.x, g.y))); flash(`鬼が増えた（${g.onis.length}体）`, 1400); }
   }
   let dmin = 1e9, chased = false, nearO = null;
@@ -1416,7 +1459,7 @@ function end(kind) {
   $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
   renderBest();
   droneOff();
-  if (AU.ctx) { const t = AU.ctx.currentTime; (kind === "clear" ? [62, 67, 69, 74] : [62, 58, 55, 51]).forEach((n, i) => koto(mtof(n), t + i * 0.14, 0.16)); if (kind !== "clear") taiko(t, 0.8); }
+  if (AU.ctx) { const t = AU.ctx.currentTime; (kind === "clear" ? [62, 67, 69, 74] : [62, 58, 55, 51]).forEach((n, i) => koto(mtof(n), t + i * 0.14, 0.16)); if (kind !== "clear") taiko(t, 0.45, AU.sfx); }
   setTimeout(() => show("res"), kind === "clear" ? 600 : 900);
   flash(big, 1200);
 }
