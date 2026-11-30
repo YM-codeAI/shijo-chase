@@ -129,7 +129,7 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
   <button class="btn alt" id="pResume">続ける</button>
   <button class="btn" id="pBgm">♪ BGM オン</button>
   <button class="btn" id="pTitle">タイトルに戻る</button>
-  <p>時間・鬼・体力は止まっています（PC は Esc でも開く・閉じる）</p>
+  <p>時間・鬼・体力は止まっています。続けると3秒間は鬼が止まったまま（PC は Esc でも開く・閉じる）</p>
 </div>
 
 <section class="screen on" id="title">
@@ -199,7 +199,9 @@ const ORDER = ["C10","C02","C08","C07"];
 // 速さ：走る 7.5m/s、全力 9.5m/s。鬼は模擬プレイと同じ比率で速くした
 // 速さ：ふつうに走る 6.0m/s、ダッシュ 11m/s（体力を使う）。追跡中の鬼はふつうより少し速い
 const LIMIT = 150, WAIT = 6, HINT = 35, VRUN = 6.0, VDASH = 11.0, VC = 6.6, VG = 6.0, VH = 5.0;
-const ST_MAX = 100, ST_DRAIN = 40 / 3, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4;
+const ST_MAX = 100, ST_DRAIN = 40 / 3, ST_REGEN = 14, ONI_EVERY = 40, ONI_MAX = 4, RESUME_GRACE = 3;   // RESUME_GRACE：一時停止から再開したあと鬼が止まっている秒数（v6.6）
+// 鬼が止まっているか：鬼ストップのアイテム、または一時停止から再開した直後の猶予（g.grace まで）
+const oniHeld = g => !!g.fx.stop || g.grace > g.t;
 // 鬼の見つけ方：近くなら道に関係なく見つける。同じ通りなら遠くからでも見つける。
 // v6.2：最初に見つけるまでは同じ通りでも 80m まで、寄ってくる速さも探すときの速さにする（スタート直後に見つかりすぎないように）
 const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: true, grace: 4};   // ONI_TUNE はローカル確認で切り替えて比べる用
@@ -1412,7 +1414,7 @@ function step(dt) {
   let dmin = 1e9, chased = false, nearO = null;
   const sn = g.road >= 0 ? D.edges[g.road][2] : 0;
   for (const o of g.onis) {
-    if (g.t > WAIT && !g.fx.stop) {
+    if (g.t > WAIT && !oniHeld(g)) {
       const op = where(o), d = dist(pp, op), on = o.b != null ? edgeOf(o.a, o.b).nm : 0;
       // 動き出してすぐ（grace 秒）はまだ見つけない。見つける条件：近い、または同じ通りで一定距離以内
       const sees = (g.seen > 0 || g.t > WAIT + ONI_TUNE.grace) && (d < SEE_NEAR || (d < (g.seen ? SEE_STREET : ONI_TUNE.firstRange) && sn && sn === on));
@@ -1427,7 +1429,7 @@ function step(dt) {
         moveOni(o, o.mode === "go" && !g.seen && ONI_TUNE.firstSlow ? VH : ({chase: VC, go: VG, hunt: VH}[o.mode] || VH), dt);
       }
     }
-    const d = dist(pp, where(o)); if (d < dmin) { dmin = d; nearO = where(o); } if (o.mode === "chase" && !g.fx.stop) chased = true;
+    const d = dist(pp, where(o)); if (d < dmin) { dmin = d; nearO = where(o); } if (o.mode === "chase" && !oniHeld(g)) chased = true;
   }
   if (g.t <= WAIT && g.t > WAIT - 3 && g.t - dt <= WAIT - 3) flash("鬼が動き出す", 1400);
   if (dmin < 2.2) return end("caught");
@@ -1442,7 +1444,11 @@ function step(dt) {
   AU.tension += ((chased ? 0.8 : 0) + k * 0.6 + (g.onis.length - 1) * 0.08 - AU.tension) * Math.min(1, dt * 1.5);
   AU.tension = Math.max(0, Math.min(1, AU.tension));
   if (k > 0) { const iv = 0.85 - k * 0.6; if (g.t - g.lastStep > iv) { g.lastStep = g.t; thump(0.12 + k * 0.6, 60); } }
-  $("state").textContent = g.fx.stop ? "鬼が止まっている" : chased ? "追われている！" : k > 0 ? "近くに気配…" : "";
+  // 再開直後の猶予：画面の中央に「再開まで 3・2・1」を出す（この間も自分は動けて、時間も進む）
+  if (g.grace) { const n = Math.ceil(g.grace - g.t);
+    if (n > 0 && n !== g.graceN) { g.graceN = n; flash(`再開まで ${n}`, 1100, "鬼が止まっている間に動ける"); }
+    else if (n <= 0) { g.grace = 0; g.graceN = 0; flash("再開！", 700); } }
+  $("state").textContent = oniHeld(g) ? "鬼が止まっている" : chased ? "追われている！" : k > 0 ? "近くに気配…" : "";
 }
 
 // ゴールまでの残りの道のり（いまいる道の両端のうち近い方を経由）
@@ -1545,7 +1551,7 @@ function frame(now) {
     oniMeshes.forEach((m, i) => { const o = g.onis[i]; m.visible = !!o; if (!o) return;
       const op = where(o), oy = o.free ? Math.atan2(g.y - op[1], g.x - op[0]) : o.b != null ? heading(o.a, o.b) : 0;
       m.position.set(op[0], 0, -op[1]); m.rotation.y = oy + Math.PI / 2;
-      const stopped = !!g.fx.stop || g.t <= WAIT, sp = stopped ? 0 : {chase: VC, go: VG, hunt: VH}[o.mode] || VH;
+      const stopped = oniHeld(g) || g.t <= WAIT, sp = stopped ? 0 : {chase: VC, go: VG, hunt: VH}[o.mode] || VH;
       animateOni(m, dt, sp, o.mode === "chase" && !stopped, stopped);
       // 透けて見える姿：追われていれば 90m、そうでなければ 40m 以内で、近いほど濃く
       const od = Math.hypot(op[0] - g.x, op[1] - g.y), R = o.mode === "chase" ? 90 : 40, xm = m.userData.xmat;
@@ -1578,6 +1584,7 @@ function setPause(on) {
     setTimeout(() => $("pResume").focus({preventScroll: true}), 0);
   } else {
     last = performance.now();
+    if (game && !game.done) { game.grace = game.t + RESUME_GRACE; game.graceN = 0; }   // 再開直後は鬼を止めておく
     if (AU.ctx) AU.next = Math.max(AU.next, AU.ctx.currentTime + 0.05);   // 止めていた間の分をまとめて鳴らさない
   }
 }
