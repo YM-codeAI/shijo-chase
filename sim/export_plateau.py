@@ -1,5 +1,5 @@
 """PLATEAU の建物（plateau_parse.py の出力）を、ゲームで区画ごとに読み込めるバイナリへ書き出す。
-使い方: python -I sim/export_plateau.py plateau/raw/bldg_parsed.json game/data.json game/plateau [game/real.json]
+使い方: python -I sim/export_plateau.py plateau/raw/bldg_parsed.json game/data.json game/plateau [game/real.json] [sim/plateau_drop.json]
 
 - 範囲は data.json の道路（nodes）の範囲＋余白 30m
 - 160m 四方の区画に分け、区画ごとに c_<i>_<j>.bin を書く。index.json に区画の一覧を書く
@@ -8,6 +8,7 @@
     0 ビル（業務・商業・宿泊など）  1 町家（低い住宅・店舗併用）  2 寺社  3 傾いた屋根（瓦）  4 平らな屋根
     5 マンション（共同住宅・3階以上の住宅）  6 1階の店先（大通りに面した商業系の建物の、高さ 3.6m までの壁）
     7 低い今どきの家・町家の側面と裏（モルタル・小窓）  8 目印の建物（百貨店・銀行の石張り。game/real.json の lm）
+- v6.4：道の上・道の真ん中に入り込む建物（fit_roads.py が sim/plateau_drop.json に書いたもの）は書き出さない
 - v6.3：町家の格子は道に面した壁だけにし、低い住宅の半分ほどは今どきの家（7）にする（茶色い格子が続きすぎないように）
 - 建物ごとに色味（rgb）と窓明かりの割合（lit）を変え、頂点ごとに Uint8 で持たせる（同じ建物は毎回同じ値）
 - ビル・マンションの窓の段は、建物の高さ÷地上階数に合わせる
@@ -21,6 +22,8 @@ import sys, os, json, math, struct, random, hashlib
 CHUNK = 160.0
 SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 REAL = sys.argv[4] if len(sys.argv) > 4 else None
+DROPF = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_drop.json")
+DROP = set(json.load(open(DROPF, encoding="utf-8"))["drop"]) if os.path.exists(DROPF) else set()
 NG = 9
 
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -155,14 +158,14 @@ def main():
     lm_pt = [(k, x, y) for _, k, x, y, _ in lms if k == "bank"]
     # 町家の格子を付けるのは、道（どの道でも）に面した壁だけ
     roads = {}
-    for a, b, nm, h in D["edges"]:
+    for a, b, nm, h, *_w in D["edges"]:
         (x1, y1), (x2, y2) = D["nodes"][a], D["nodes"][b]
         for gx in range(math.floor(min(x1, x2) / 40.0) - 1, math.floor(max(x1, x2) / 40.0) + 2):
             for gy in range(math.floor(min(y1, y2) / 40.0) - 1, math.floor(max(y1, y2) / 40.0) + 2):
                 roads.setdefault((gx, gy), []).append((x1, y1, x2, y2, h))
     # 大通り（片側の幅 6m 以上：四条通・烏丸通・河原町通・高辻通）の線分を格子に入れる
     pos, G, major = D["nodes"], 40.0, {}
-    for a, b, nm, h in D["edges"]:
+    for a, b, nm, h, *_w in D["edges"]:
         if h < 6: continue
         (x1, y1), (x2, y2) = pos[a], pos[b]
         for gx in range(math.floor(min(x1, x2) / G) - 1, math.floor(max(x1, x2) / G) + 2):
@@ -178,6 +181,7 @@ def main():
         return False
     chunks = {}; stat = {"bldg": 0, "tris": 0, "drop_small": 0}
     for o in B:
+        if o["id"] in DROP: stat["drop_on_road"] = stat.get("drop_on_road", 0) + 1; continue
         foot = (o["F"] or o["R"] or o["W"])
         P = [q for p in foot for q in p]
         cx = sum(q[0] for q in P) / len(P); cy = sum(q[1] for q in P) / len(P)

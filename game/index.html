@@ -119,7 +119,7 @@ h1 b{color:var(--sky);font-weight:400}
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.3</span>
+  <span class="kari">仮タイトル・試作 v6.4</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -228,13 +228,31 @@ function init() {
   buildWorld();
 }
 function near(x, y, grid, r) { const C = 20, out = []; const gx = Math.floor(x / C), gy = Math.floor(y / C); for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) { const v = grid.get(i + "," + j); if (v) for (const k of v) out.push(k); } return out; }
+// v6.4：道の帯は、区切り（10m まで）ごと・左右ごとの片側の幅（data.json の各辺の5番目。sim/fit_roads.py が建物の壁の手前までに合わせた）と、
+// 両端の延長（6番目。交差点の角を埋める）。以前は道の種類から決めた幅（片側 h＋0.8m）で、細い通りでは路面が建物の下に入り込んでいた
+function eK(e) { return e[4] ? e[4].length >> 1 : 1; }
+function eW(e, p, sd) { if (!e[4]) return e[3] === 1 ? 1.6 : e[3] + 0.8; return e[4][2 * p + (sd > 0 ? 0 : 1)]; }
+function eExt(e, end) { return e[5] ? e[5][end] : (e[3] === 1 ? 1.6 : e[3] + 0.8); }
+// 点が辺 i の帯からどれだけはみ出しているか（負なら中）。sim/fit_roads.py の band() と同じ形
+function bandOut(i, x, y) {
+  const e = D.edges[i], A = pos[e[0]], B = pos[e[1]], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1e-9, ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
+  const t = (x - A[0]) * ux + (y - A[1]) * uy, sd = -(x - A[0]) * uy + (y - A[1]) * ux, k = eK(e), p = Math.min(k - 1, Math.max(0, Math.floor(t / L * k)));
+  let out = Math.abs(sd) - eW(e, p, sd >= 0 ? 1 : -1);
+  if (t < 0) out = Math.max(out, -t - eExt(e, 0)); else if (t > L) out = Math.max(out, t - L - eExt(e, 1));
+  return out;
+}
 // 道の帯の中にいるか（いれば一番近い道の番号を返す）
 function onRoad(x, y) {
   let best = -1, bd = 1e9;
-  for (const i of new Set(near(x, y, egrid, 1))) { const [a, b, nm, h] = D.edges[i], A = pos[a], B = pos[b];
-    const dx = B[0]-A[0], dy = B[1]-A[1], t = Math.max(0, Math.min(1, ((x-A[0]) * dx + (y-A[1]) * dy) / (dx*dx + dy*dy || 1)));
-    const d = Math.hypot(x - A[0] - dx * t, y - A[1] - dy * t) - (h === 1 ? 1.6 : h + 0.8); if (d < bd) { bd = d; best = i; } }
+  for (const i of new Set(near(x, y, egrid, 1))) { const d = bandOut(i, x, y); if (d < bd) { bd = d; best = i; } }
   return bd <= 0 ? best : -1;
+}
+// 交差点（点 n）につながる道の、いちばん狭い片側の幅
+function nodeHalfW(n) {
+  let m = Infinity; const [x, y] = pos[n];
+  for (const i of new Set(near(x, y, egrid, 1))) { const e = D.edges[i], k = eK(e);
+    if (e[0] === n) m = Math.min(m, eW(e, 0, 1), eW(e, 0, -1)); if (e[1] === n) m = Math.min(m, eW(e, k - 1, 1), eW(e, k - 1, -1)); }
+  return m === Infinity ? 3 : m;
 }
 // 最寄りの点。周り 60m に無ければ全体から探す（v6.1 までは見つからないと 0 番＝地図の端を返し、進み具合や鬼の追跡が狂っていた）
 function nearestNode(x, y) { let best = -1, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; }
@@ -597,37 +615,45 @@ const SIDEWALK = {11: 4.5, 9: 5.0, 6: 2.4};   // 大通りの歩道の幅（m）
 function buildStreets(scene) {
   // 路面：車道はアスファルト、歩道（footway）は石畳。uv は世界座標（m）から
   const road = new Buf(), walk = new Buf();
-  D.edges.forEach(([a, b, nm, h]) => {
-    const [x1, y1] = pos[a], [x2, y2] = pos[b]; const L = Math.hypot(x2 - x1, y2 - y1) || 1;
-    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, hw = h === 1 ? 1.6 : h + 0.8, nx = -uy * hw, ny = ux * hw;
-    const ax = x1 - ux * hw, ay = y1 - uy * hw, bx = x2 + ux * hw, by = y2 + uy * hw, yy = h === 1 ? 0.03 : 0.02;
-    const q = [[ax + nx, ay + ny], [ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny]], V = k => [q[k][0], yy, -q[k][1]], Uv = k => [q[k][0] / 8, q[k][1] / 8];
-    const buf = h === 1 ? walk : road;
-    buf.tri(V(0), V(2), V(1), [0, 1, 0], Uv(0), Uv(2), Uv(1)); buf.tri(V(0), V(3), V(2), [0, 1, 0], Uv(0), Uv(3), Uv(2));
+  // v6.4：区切りごと・左右ごとの幅（建物の壁の手前まで）で描く。両端は交差点の角を埋める分だけ延ばす
+  D.edges.forEach(e => {
+    const [a, b, nm, h] = e, [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e), yy = h === 1 ? 0.03 : 0.02, buf = h === 1 ? walk : road;
+    const quad = (t0, t1, wl, wr) => { if (t1 - t0 < 0.01) return; const P = (t, o) => [x1 + ux * t + nx * o, y1 + uy * t + ny * o], q = [P(t0, wl), P(t0, -wr), P(t1, -wr), P(t1, wl)];
+      const V = j => [q[j][0], yy, -q[j][1]], Uv = j => [q[j][0] / 8, q[j][1] / 8];
+      buf.tri(V(0), V(2), V(1), [0, 1, 0], Uv(0), Uv(2), Uv(1)); buf.tri(V(0), V(3), V(2), [0, 1, 0], Uv(0), Uv(3), Uv(2)); };
+    for (let p = 0; p < k; p++) quad(p * L / k, (p + 1) * L / k, eW(e, p, 1), eW(e, p, -1));
+    quad(-eExt(e, 0), 0, eW(e, 0, 1), eW(e, 0, -1)); quad(L, L + eExt(e, 1), eW(e, k - 1, 1), eW(e, k - 1, -1));
   });
   // v6.3：路面は不透明（足元は路面の模様。航空写真は遠景とミニマップだけ）。同じ高さには一度しか描かない（LessDepth）
   // 大通り（片側 6m 以上）の両端は歩道として石畳の帯を重ねる
   const side = new Buf();
-  D.edges.forEach(([a, b, nm, h]) => {
-    if (h < 6) return; const sw = SIDEWALK[h] || 3, [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
-    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, o1 = h + 0.8 - sw, o2 = h + 0.8;
-    for (const sd of [1, -1]) { const P = (t, o) => [x1 + ux * t + nx * o * sd, y1 + uy * t + ny * o * sd], q = [P(0, o1), P(L, o1), P(L, o2), P(0, o2)];
-      const V = k => [q[k][0], 0.035, -q[k][1]], Uv = k => [q[k][0] / 8, q[k][1] / 8];
+  // 車道の端（縁石）は h＋0.8−歩道の幅。建物がそれより手前にある所は、建物の 0.6m 手前を車道の端にする
+  const curb = (e, p, sd) => Math.min(e[3] + 0.8 - (SIDEWALK[e[3]] || 3), eW(e, p, sd) - 0.6);
+  D.edges.forEach(e => {
+    const [a, b, nm, h] = e; if (h < 6) return; const [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e);
+    for (let p = 0; p < k; p++) for (const sd of [1, -1]) { const o1 = curb(e, p, sd), o2 = eW(e, p, sd), t0 = p * L / k, t1 = (p + 1) * L / k;
+      const P = (t, o) => [x1 + ux * t + nx * o * sd, y1 + uy * t + ny * o * sd], q = [P(t0, o1), P(t1, o1), P(t1, o2), P(t0, o2)];
+      const V = j => [q[j][0], 0.035, -q[j][1]], Uv = j => [q[j][0] / 8, q[j][1] / 8];
       side.tri(V(0), V(1), V(2), [0, 1, 0], Uv(0), Uv(1), Uv(2)); side.tri(V(0), V(2), V(3), [0, 1, 0], Uv(0), Uv(2), Uv(3)); }
   });
   STREET_MATS.push(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide, depthFunc: THREE.LessDepth}), new THREE.MeshLambertMaterial({map: pavingTex(), color: 0xa9abb4, side: THREE.DoubleSide, depthFunc: THREE.LessDepth}));
   scene.add(road.mesh(STREET_MATS[0])); scene.add(walk.mesh(STREET_MATS[1])); scene.add(side.mesh(STREET_MATS[1]));
   // 大通りの白線：中央の破線と、両端の実線
   const dash = new Buf(), edge = new Buf();
-  D.edges.forEach(([a, b, nm, h]) => {
-    if (h < 6) return;
+  D.edges.forEach(e => {
+    const [a, b, nm, h] = e; if (h < 6) return;
     const [x1, y1] = pos[a], [x2, y2] = pos[b]; const L = Math.hypot(x2 - x1, y2 - y1) || 1; if (L < 6) return;
-    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux;
-    const strip = (buf, off, wd, vrep) => { const p = t => [x1 + ux * t + nx * off, y1 + uy * t + ny * off];
-      const A = p(3), Bp = p(L - 3), Q = [[A[0] + nx * wd, A[1] + ny * wd], [A[0] - nx * wd, A[1] - ny * wd], [Bp[0] - nx * wd, Bp[1] - ny * wd], [Bp[0] + nx * wd, Bp[1] + ny * wd]];
-      const V = k => [Q[k][0], 0.045, -Q[k][1]], ev = (L - 6) / vrep;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e);
+    const strip = (buf, off, wd, vrep, s0, s1) => { const p = t => [x1 + ux * t + nx * off, y1 + uy * t + ny * off];
+      const A = p(s0), Bp = p(s1), Q = [[A[0] + nx * wd, A[1] + ny * wd], [A[0] - nx * wd, A[1] - ny * wd], [Bp[0] - nx * wd, Bp[1] - ny * wd], [Bp[0] + nx * wd, Bp[1] + ny * wd]];
+      const V = j => [Q[j][0], 0.045, -Q[j][1]], ev = (s1 - s0) / vrep;
       buf.tri(V(0), V(2), V(1), [0, 1, 0], [0, 0], [1, ev], [1, 0]); buf.tri(V(0), V(3), V(2), [0, 1, 0], [0, 0], [0, ev], [1, ev]); };
-    const cb = h + 0.8 - (SIDEWALK[h] || 3) - 0.4; strip(dash, 0, 0.08, 6); strip(edge, cb, 0.08, 1); strip(edge, -cb, 0.08, 1);
+    strip(dash, 0, 0.08, 6, 3, L - 3);
+    // 両端の実線は縁石の 0.4m 内側（区切りごと）
+    for (let p = 0; p < k; p++) { const s0 = Math.max(3, p * L / k), s1 = Math.min(L - 3, (p + 1) * L / k); if (s1 - s0 < 0.2) continue;
+      strip(edge, curb(e, p, 1) - 0.4, 0.08, 1, s0, s1); strip(edge, -(curb(e, p, -1) - 0.4), 0.08, 1, s0, s1); }
   });
   scene.add(dash.mesh(new THREE.MeshBasicMaterial({map: dashTex(), transparent: true, depthWrite: false})));
   scene.add(edge.mesh(new THREE.MeshBasicMaterial({color: 0xe8e8e2})));
@@ -654,7 +680,8 @@ function buildStreets(scene) {
   const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wv, 3));
   scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({color: 0x3a3c44, transparent: true, opacity: 0.7})));
   // 街灯（大通り）：柱＋灯り
-  const lamps = []; D.edges.forEach(([a, b, nm, h]) => { if (h < 6) return; const L = dist(pos[a], pos[b]); for (let s = 0; s < L; s += 26) { const f = s / L, ux = (pos[b][0] - pos[a][0]) / (L || 1), uy = (pos[b][1] - pos[a][1]) / (L || 1); lamps.push([pos[a][0] + (pos[b][0] - pos[a][0]) * f - uy * (h + 0.3), pos[a][1] + (pos[b][1] - pos[a][1]) * f + ux * (h + 0.3)]); } });
+  // v6.4：街灯の位置は sim/fit_roads.py が帯の端（建物の壁）から 0.5m 内側に決める
+  const lamps = D.lamps || [];
   const lp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), new THREE.MeshLambertMaterial({color: 0x3c3f45}), lamps.length);
   const lb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({color: 0xfff1c8}), lamps.length);
   lamps.forEach(([x, y], i) => { m.makeTranslation(x, 3, -y); lp.setMatrixAt(i, m); m.makeTranslation(x, 6.1, -y); lb.setMatrixAt(i, m); });
@@ -770,6 +797,7 @@ function animateOni(m, dt, speed, chase, stopped) {
 // ===== v6.3：その土地の人が「ここだ」と分かる目印（game/real.json。sim/export_real.py が書き出す） =====
 // 看板の文字は、数枚の大きな絵（アトラス）にまとめて描き、看板ごとの描画命令を増やさない（スマホで重くしない）
 const SG = {items: [], pages: [], meshes: [], hidden: () => false};
+let NISHIKI = [];   // 錦市場の屋根（コースの看板を屋根の下に下げるのに使う）
 const SIGN_FONT = '"M PLUS 1p", "Hiragino Sans", "Yu Gothic", sans-serif';
 // 看板を1枚登録する。px＝絵の大きさ、quads＝置き場所 [{x, y, z, ang, w, h}]（ang は面が向く方向、w×h は m）
 function addSign(text, px, draw, quads) { SG.items.push({text, px, draw, quads}); }
@@ -832,13 +860,6 @@ function buildSignMeshes() {
     g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, SG.pages[k].mat); scene.add(m); SG.meshes.push(m); });
 }
-// 一番近い道（中心線の点・向き・片側の幅）
-function nearestRoad(x, y) {
-  let best = null; for (const i of new Set(near(x, y, egrid, 2))) { const [a, b, , h] = D.edges[i], A = pos[a], B = pos[b];
-    const dx = B[0] - A[0], dy = B[1] - A[1], t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1)));
-    const qx = A[0] + dx * t, qy = A[1] + dy * t, d = Math.hypot(x - qx, y - qy); if (!best || d < best.d) best = {d, qx, qy, ang: Math.atan2(dy, dx), h}; }
-  return best;
-}
 const SHOP_STYLE = {
   food: [["#1d2a4a", "#f4efe2"], ["#3a1d14", "#f6e7c8"], ["#f2ece0", "#2a1a10"], ["#7a1e14", "#fff3df"]],
   shop: [["#f4f4f0", "#1a1a1a"], ["#20242c", "#f2f2f2"], ["#e9dfc8", "#3a2410"], ["#123a5a", "#ffffff"], ["#2d4a2a", "#f4f0e0"]],
@@ -854,9 +875,9 @@ function buildReal(R) {
     const hh = kind === "bank" ? 0.75 : 0.55, px = [Math.min(320, Math.round(w / hh * 40)), 40];
     addSign(text, px, boardDraw(bg, fg, kind === "bank" ? fg : null)(text), [{x, y, z: kind === "bank" ? 3.6 : 2.7 + (hsh(text) % 5) * 0.12, ang, w, h: hh}]);
   }
-  // 袖看板（v5 から。大通り沿いの実在の店名）：道の向きに出して、両面に文字
+  // 袖看板（大通り沿いの実在の店名）：壁から道へ 0.15〜1.05m 突き出し、両面に文字。v6.4 から店名の看板と同じ店から選ぶ（export_real.py）
   const pal = [["#b3261e", "#fff"], ["#1d3e6e", "#fff"], ["#f2efe6", "#1a1a1a"], ["#1b5e3a", "#fff"], ["#f6c443", "#1a1a1a"], ["#111", "#ffd23a"]];
-  for (const [x, y, ang, text] of D.kanban) { const [bg, fg] = pal[hsh(text) % pal.length];
+  for (const [x, y, ang, text] of R.sode || []) { const [bg, fg] = pal[hsh(text) % pal.length];
     addSign(text, [48, 192], vertDraw(bg, fg, fg)(text), [{x, y, z: 4.5, ang, w: 0.9, h: 3.4}, {x, y, z: 4.5, ang: ang + Math.PI, w: 0.9, h: 3.4}]); }
   // 百貨店の大きな縦長の名前（両面）
   for (const [x, y, ang, text, kind, w, h, z] of R.lmsigns)
@@ -864,8 +885,9 @@ function buildReal(R) {
   // 交差点名の標識：青地に白。日本語の下にローマ字。柱に付けて高さ 4.6m
   const poleM = new THREE.Matrix4(), xs = R.xsigns;
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 6), new THREE.MeshLambertMaterial({color: 0x9a9ea4}), Math.max(1, xs.length));
-  xs.forEach(([x, y, ang, ja, ro], i) => { poleM.makeTranslation(x, 2.8, -y); poles.setMatrixAt(i, poleM);
-    addSign(ja, [256, 84], boardDraw("#1f4fa8", "#ffffff")(ja, ro), [{x, y, z: 4.4, ang, w: 2.3, h: 0.76}]); });
+  // v6.4：柱は歩道の端（壁から 0.35m）、標識は柱から道の中ほどへ張り出す。ローマ字は出さない（公的な表示は日本語にそろえる）
+  xs.forEach(([x, y, ang, ja, ro, h, px, py], i) => { poleM.makeTranslation(px ?? x, 2.8, -(py ?? y)); poles.setMatrixAt(i, poleM);
+    addSign(ja, [256, 84], boardDraw("#1f4fa8", "#ffffff")(ja), [{x, y, z: 4.4, ang, w: 2.3, h: 0.76}]); });
   poles.count = xs.length; scene.add(poles);
   // 地下鉄・阪急の出入口：屋根と側壁の小屋＋駅名の看板（地下鉄は緑、阪急はえんじ）
   const ex = new Buf(); ex.c = [255, 255, 255, 0];
@@ -876,14 +898,14 @@ function buildReal(R) {
     for (let i = 0; i < 4; i++) { const A = c[i], B = c[(i + 1) % 4], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1; wall(ex, A, B, [dy / l, -dx / l], z0, z1, 4, 4, false); }
     flatTop(ex, c, z1);
   };
-  for (const [x, y, ang0, kind, stn, num] of R.exits) {
-    const rd = nearestRoad(x, y); let ang = rd ? rd.ang : ang0;
+  // v6.4：位置・向き・道のある側は export_real.py が決める（小屋が帯の中に収まり、建物に入らない位置）
+  for (const [x, y, ang, kind, stn, num, side0] of R.exits) {
     // 出入口の口は道に沿った向き。屋根 2.4×4.4m、高さ 2.7m。口と反対の端と、両脇に壁
     box(x, y, ang, -2.2, 2.2, -1.2, 1.2, 2.55, 2.75);
     box(x, y, ang, -2.2, -2.0, -1.2, 1.2, 0, 2.55); box(x, y, ang, -2.2, 2.2, -1.2, -1.05, 0.9, 2.55); box(x, y, ang, -2.2, 2.2, 1.05, 1.2, 0.9, 2.55);
     const sub = kind === "subway" ? (stn ? `地下鉄 ${stn}` : "地下鉄") : (stn ? `阪急 ${stn}` : "阪急電車"), label = num ? `${sub}  ${num}` : sub;
     const draw = kind === "subway" ? boardDraw("#f4f6f4", "#0d6b3a", "#0d8a4a") : boardDraw("#f4f2ef", "#5a1020", "#6a1424");
-    const ux = Math.cos(ang), uy = Math.sin(ang), side = rd ? Math.sign((rd.qx - x) * -uy + (rd.qy - y) * ux) || 1 : 1;
+    const ux = Math.cos(ang), uy = Math.sin(ang), side = side0 || 1;
     addSign(label, [256, 48], draw(label), [{x: x + ux * 2.25, y: y + uy * 2.25, z: 2.76, ang, w: 2.4, h: 0.45}, {x: x - uy * 1.25 * side, y: y + ux * 1.25 * side, z: 2.76, ang: ang + Math.PI / 2 * side, w: 4.2, h: 0.45}]);
   }
   // 四条通のアーケード：歩道の上の屋根（車道側 4.8m〜建物側）、車道側に柱と明かりの帯
@@ -898,8 +920,8 @@ function buildReal(R) {
     const A = P(0, o1, 5.3), B = P(L, o1, 5.3), C = P(L, o2, 5.7), E = P(0, o2, 5.7);
     roofB.tri(A, B, C, [0, -1, 0], [0, 0], [L / 4, 0], [L / 4, 1]); roofB.tri(A, C, E, [0, -1, 0], [0, 0], [L / 4, 1], [0, 1]);
     const F = P(0, o1, 4.75), G = P(L, o1, 4.75); fasB.tri(F, G, B, [nx * -1, 0, ny], [0, 0], [1, 0], [1, 1]); fasB.tri(F, B, A, [nx * -1, 0, ny], [0, 0], [1, 1], [0, 1]);
-    for (let t = 3; t < L - 1; t += 8) cols.push([x1 + ux * t + nx * (o1 + 0.2), y1 + uy * t + ny * (o1 + 0.2)]);
   }
+  for (const c of R.arcol || []) cols.push(c);
   if (roofB.p.length) { scene.add(roofB.mesh(arcMat)); scene.add(fasB.mesh(fasMat));
     const cm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 5.3, 6), new THREE.MeshLambertMaterial({color: 0xd8dce2}), cols.length);
     cols.forEach(([x, y], i) => { poleM.makeTranslation(x, 2.65, -y); cm.setMatrixAt(i, poleM); }); scene.add(cm); }
@@ -907,19 +929,21 @@ function buildReal(R) {
   const nTex = canvasTex(256, 32, (g, W, H) => { const c = ["#c8321e", "#e8b01e", "#2f8a3a", "#e8b01e"]; for (let k = 0; k < 8; k++) { g.fillStyle = c[k % 4]; g.fillRect(k * 32, 0, 32, H); } g.fillStyle = "rgba(40,30,20,.6)"; for (let k = 0; k < 8; k++) g.fillRect(k * 32, 0, 2, H); }, true);
   const nMat = new THREE.MeshLambertMaterial({map: nTex, emissive: 0xffffff, emissiveMap: nTex, emissiveIntensity: 0.3, side: THREE.DoubleSide});
   const nb = new Buf(), frame = new Buf();
-  for (const [x1, y1, x2, y2, hw] of R.nishiki.seg) {
+  NISHIKI = R.nishiki.seg;
+  for (const [x1, y1, x2, y2, wl, wr] of R.nishiki.seg) {
     const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux;
-    const prof = [[-1, 5.0], [-0.55, 6.0], [0, 6.6], [0.55, 6.0], [1, 5.0]];
-    const P = (t, k) => [x1 + ux * t + nx * prof[k][0] * hw, prof[k][1], -(y1 + uy * t + ny * prof[k][0] * hw)];
+    const prof = [[-1, 5.0], [-0.55, 6.0], [0, 6.6], [0.55, 6.0], [1, 5.0]], off = k => prof[k][0] * (prof[k][0] < 0 ? wr : wl);   // 屋根は両側の壁まで
+    const P = (t, k) => [x1 + ux * t + nx * off(k), prof[k][1], -(y1 + uy * t + ny * off(k))];
     for (let k = 0; k < 4; k++) { const a = P(0, k), b = P(L, k), c = P(L, k + 1), d = P(0, k + 1);
       nb.tri(a, b, c, [0, -1, 0], [0, k / 4], [L / 8, k / 4], [L / 8, (k + 1) / 4]); nb.tri(a, c, d, [0, -1, 0], [0, k / 4], [L / 8, (k + 1) / 4], [0, (k + 1) / 4]); }
   }
   if (nb.p.length) scene.add(nb.mesh(nMat));
-  for (const [x, y, ang, text] of R.nishiki.gates) {
-    const rd = nearestRoad(x, y), hw = rd ? rd.h + 0.6 : 3, ra = rd ? rd.ang : 0, nx = -Math.sin(ra), ny = Math.cos(ra);
-    // 入口の門：両脇の柱と、上の看板（両面）
-    for (const s2 of [-1, 1]) { const c = [x + nx * hw * s2, y + ny * hw * s2]; box(c[0], c[1], ra, -0.2, 0.2, -0.2, 0.2, 0, 6.6); }
-    addSign(text, [256, 64], boardDraw("#2a1a10", "#f6d36a")(text, "NISHIKI MARKET"), [{x, y, z: 5.0, ang, w: hw * 2, h: 1.0}, {x, y, z: 5.0, ang: ang + Math.PI, w: hw * 2, h: 1.0}]);
+  for (const [x, y, ang, text, wl, wr, ra] of R.nishiki.gates) {
+    const nx = -Math.sin(ra), ny = Math.cos(ra), cx = x + nx * (wl - wr) / 2, cy = y + ny * (wl - wr) / 2;
+    // 入口の門：両脇の柱（壁の手前 0.25m）と、上の看板（両面）。v6.4 から看板は日本語だけ
+    for (const o of [wl - 0.25, -(wr - 0.25)]) box(x + nx * o, y + ny * o, ra, -0.2, 0.2, -0.2, 0.2, 0, 6.6);
+    const w = wl + wr - 0.9;
+    addSign(text, [256, 64], boardDraw("#2a1a10", "#f6d36a")(text), [{x: cx, y: cy, z: 5.0, ang, w, h: 1.0}, {x: cx, y: cy, z: 5.0, ang: ang + Math.PI, w, h: 1.0}]);
   }
   if (ex.p.length) scene.add(ex.mesh(exitMat));   // 出入口の小屋と錦市場の門の柱
 }
@@ -929,7 +953,7 @@ function loadReal() {
     const fonts = document.fonts && document.fonts.load ? Promise.race([Promise.all([document.fonts.load(`800 40px "M PLUS 1p"`), document.fonts.load(`500 40px "M PLUS 1p"`)]), new Promise(r => setTimeout(r, 2000))]) : Promise.resolve();
     fonts.catch(() => {}).then(() => { packSigns(); buildSignMeshes(); }); };
   fetchT("real.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(go).catch(err => { console.warn("real.json を読めない（看板は袖看板だけ）", err); go({shops: [], lmsigns: [], xsigns: [], exits: [], arcade: [], nishiki: {seg: [], gates: []}}); });
+    .then(go).catch(err => { console.warn("real.json を読めない（看板は袖看板だけ）", err); go({shops: [], sode: [], lmsigns: [], xsigns: [], exits: [], arcade: [], arcol: [], nishiki: {seg: [], gates: []}}); });
 }
 
 function buildWorld() {
@@ -1121,8 +1145,10 @@ function start(id) {
   const c = id === "RND" ? randomCourse() : D.courses.find(k => k.id === id); if (!c) return;
   audioStart(); if (AU.bgm) droneOn();
   while (itemGroup.children.length) itemGroup.remove(itemGroup.children[0]);
-  while (goalGroup.children.length) goalGroup.remove(goalGroup.children[0]);
-  while (signGroup.children.length) signGroup.remove(signGroup.children[0]);
+  // 前のコースの鳥居・看板を外し、看板の絵（コースごとに作る）を解放する（v6.4：始め直すたびにテクスチャが増えていた）
+  const drop = grp => { while (grp.children.length) { const o = grp.children[0]; grp.remove(o);
+    o.traverse(q => { if (q.isSprite && q.material) { if (q.material.map && !q.material.map.shared) q.material.map.dispose(); q.material.dispose(); } }); } };
+  drop(goalGroup); drop(signGroup);
   // ゴールの目印：朱塗りの鳥居（v6.2 で大きく・明るくした）と提灯と名札。同じ通りの先からなら目印になるが、建物越しには見えない
   { const gp0 = pos[c.gn], dS0 = c.dS || dijkstra(c.start);
     // 鳥居はスタート側から来る道（ゴールの交差点につながる道のうち、スタートに一番近い道）をまたぐ向きに建てる
@@ -1154,7 +1180,11 @@ function start(id) {
     const gp = plate([c.goal], "#fff6e8", "#7a1a0c", 9); gp.material.fog = false; gp.position.set(gp0[0], 10.6, -gp0[1]); goalGroup.add(gp); }
   // 看板（店名・袖看板・駅・交差点・錦市場の入口など）のうち、ゴールの答えになるものは隠す
   { const tk = answerTokens(c.goal); SG.hidden = text => tk.some(t => t && text.includes(t)); if (SG.pages.length) buildSignMeshes(); }
-  c.signs.forEach(s => { const [x, y] = pos[s.n]; const p = plate(s.t, "#0b1a4a", "#f4f6fb", 4.2); p.position.set(x + 4.5, 6.2, -y - 4.5); signGroup.add(p); });
+  // コースの看板（分岐点の通り名＋近くの店）：v6.4 から交差点の真上に出す（以前は北東へ 4.5m ずらしていて、細い通りでは建物にめり込んでいた）。
+  // 幅はつながる道のいちばん狭い所に収め、錦市場の屋根の下では屋根より低くする
+  c.signs.forEach(s => { const [x, y] = pos[s.n], w = Math.max(2.4, Math.min(4.2, nodeHalfW(s.n) * 2 - 0.4)), p = plate(s.t, "#0b1a4a", "#f4f6fb", w);
+    const roof = NISHIKI.some(([x1, y1, x2, y2, wl, wr]) => { const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, t = (x - x1) * ux + (y - y1) * uy, o = -(x - x1) * uy + (y - y1) * ux; return t > -1 && t < L + 1 && o > -wr - 1 && o < wl + 1; });
+    p.position.set(x, roof ? 3.7 : 6.2, -y); signGroup.add(p); });
   // スタート時は、スタート地点から出ている道のうち、ゴールの直線の方角に一番近い道の向きに立つ
   // （道順は教えない。真の方角を向くと正面が建物で進めないことがあるため、道に合わせる）
   const s0 = c.start, bearing = Math.atan2(c.gy - pos[s0][1], c.gx - pos[s0][0]);
