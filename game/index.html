@@ -19,7 +19,7 @@ html,body{margin:0;height:100%;background:var(--ai);color:var(--paper);font:16px
 .screen{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-start;padding:max(20px,env(safe-area-inset-top)) clamp(16px,6vw,72px) max(24px,env(safe-area-inset-bottom));background:linear-gradient(115deg,rgba(11,26,74,.94) 0 55%,rgba(16,42,107,.78) 55% 100%);overflow-y:auto;z-index:20}
 .screen.on{display:flex}
 .screen>:first-child{margin-top:auto}.screen>:last-child{margin-bottom:auto}
-h1{font:400 clamp(34px,7vw,56px)/1.05 "Dela Gothic One",sans-serif;margin:0 0 6px;transform:skewX(-8deg);text-wrap:balance}
+h1{font:400 clamp(30px,7vw,56px)/1.15 "Dela Gothic One",sans-serif;margin:0 0 6px;text-wrap:balance;overflow-wrap:anywhere}
 h1 b{color:var(--sky);font-weight:400}
 .sub{margin:0 0 22px;opacity:.85;max-width:60ch}
 .list{display:grid;gap:12px;max-width:640px}
@@ -27,7 +27,7 @@ h1 b{color:var(--sky);font-weight:400}
 .card:hover,.card:focus-visible{transform:translateX(10px);background:var(--sky);outline:none}
 .card .id{font:400 22px "Dela Gothic One";color:var(--ai)}
 .card .g{font-weight:800;font-size:18px}.card .m{font-size:13px;opacity:.75}
-.lv{font:400 13px "Dela Gothic One";padding:4px 10px;color:#fff;transform:skewX(-10deg)}
+.lv{font:400 13px "Dela Gothic One";padding:4px 12px;color:#fff;clip-path:polygon(10% 0,100% 0,90% 100%,0 100%);white-space:nowrap}
 .lv.e{background:#1a9a6c}.lv.n{background:#2a5bd7}.lv.h{background:var(--shu)}
 .howto{margin-top:18px;max-width:640px;font-size:14px;opacity:.9}.howto span{display:block;margin-top:4px}.howto summary{cursor:pointer;min-height:32px}
 .credit{margin-top:18px;font-size:13px;opacity:.65;max-width:640px}
@@ -44,6 +44,10 @@ h1 b{color:var(--sky);font-weight:400}
 #time{font:400 24px "Dela Gothic One";background:var(--ink);color:#fff;min-width:96px;text-align:center}
 #time.low{background:var(--shu)}
 #mute{pointer-events:auto;margin-left:auto;border:0;cursor:pointer;font:800 14px "M PLUS 1p";min-height:40px}
+#pauseBtn{pointer-events:auto;border:0;cursor:pointer;font:400 18px/1 "Dela Gothic One";min-width:56px;min-height:44px;padding:6px 16px}
+#pause{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;background:rgba(6,12,36,.78)}
+#pause.on{display:flex}#pause h1{margin:0 0 8px;text-align:center}#pause .btn{width:min(320px,100%);min-height:60px;font-size:20px}
+#pause p{margin:4px 0 0;font-size:13px;opacity:.75;text-align:center}
 #info{padding-left:2px;font-size:14px;text-shadow:0 1px 3px #000;display:grid;gap:2px}
 #state{font:400 18px "Dela Gothic One";color:var(--shu);text-shadow:0 2px 0 #000}
 #vigDir{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0}
@@ -53,10 +57,12 @@ h1 b{color:var(--sky);font-weight:400}
 #stick{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(244,246,251,.6);background:rgba(10,18,48,.35);display:none;transform:translate(-50%,-50%)}
 #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(58,214,255,.85)}
 #touchHint{display:none;position:absolute;left:0;right:0;bottom:calc(160px + env(safe-area-inset-bottom));text-align:center;font-size:13px;opacity:.8;text-shadow:0 1px 3px #000}
-#msg{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%) skewX(-8deg);font:400 clamp(26px,6vw,44px) "Dela Gothic One";text-shadow:0 3px 0 var(--ink);z-index:11;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .3s}
-#res h1{color:var(--paper)}#res .big{font:400 clamp(40px,9vw,72px)/1 "Dela Gothic One";transform:skewX(-8deg);margin-bottom:8px}
-#resScore{font:400 clamp(20px,4vw,28px) "Dela Gothic One";margin:4px 0 14px}#resScore b{font-size:clamp(40px,9vw,64px);color:#ffd23a;font-weight:400}
-.newbest,.prevbest{display:inline-block;margin-left:12px;font-size:15px;padding:3px 10px;transform:skewX(-10deg)}.newbest{background:#ffd23a;color:var(--ink)}.prevbest{opacity:.75}
+/* v6.6：中央の大きな文字は画面の幅に収める（1行ずつ、はみ出す行があれば文字を縮める。flash()） */
+#msg{position:fixed;left:16px;right:16px;top:36%;transform:translateY(-50%);text-align:center;font:400 clamp(24px,6vw,44px)/1.25 "Dela Gothic One";text-shadow:0 3px 0 var(--ink);z-index:11;pointer-events:none;opacity:0;transition:opacity .3s}
+#msg div{white-space:nowrap}#msg .msub{font-size:.55em;margin-top:4px}
+#res h1{color:var(--paper)}#res .big{font:400 clamp(40px,9vw,72px)/1.1 "Dela Gothic One";margin-bottom:8px}
+#resScore{font:400 clamp(20px,4vw,28px) "Dela Gothic One";margin:4px 0 14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}#resScore .sc{white-space:nowrap}#resScore b{font-size:clamp(40px,9vw,64px);color:#ffd23a;font-weight:400}
+.newbest,.prevbest{display:inline-block;font-size:15px;line-height:1.4;padding:4px 14px;white-space:nowrap;clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}.newbest{background:#ffd23a;color:var(--ink)}.prevbest{opacity:.75}
 .card .best{display:block;font-size:12px;color:#7a5a00;font-weight:800}
 #res dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;max-width:420px}#res dt{opacity:.7}#res dd{margin:0;font-weight:800}
 @media(pointer:coarse){#touchHint{display:block}}
@@ -66,15 +72,15 @@ h1 b{color:var(--sky);font-weight:400}
 #stamLbl{position:absolute;left:12px;bottom:calc(38px + env(safe-area-inset-bottom));font:400 13px "Dela Gothic One";text-shadow:0 1px 3px #000}
 #fx{padding-left:2px;display:flex;gap:6px;flex-wrap:wrap}
 #fx:empty{display:none}
-#fx span{background:var(--sky);color:var(--ink);font:400 13px "Dela Gothic One";padding:3px 10px;transform:skewX(-10deg)}
+#fx span{background:var(--sky);color:var(--ink);font:400 13px "Dela Gothic One";padding:3px 12px;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%)}
 #navi{position:absolute;left:50%;top:22%;width:64px;height:64px;margin-left:-32px;display:none;filter:drop-shadow(0 2px 4px #000)}
 .opts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;max-width:640px}
 .tog{font:400 15px "Dela Gothic One";padding:10px 18px;border:0;cursor:pointer;background:rgba(244,246,251,.2);color:var(--paper);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:44px}
 .tog[aria-pressed=true]{background:var(--sky);color:var(--ink)}
 .card.rnd{background:linear-gradient(100deg,#ffe9a8,#f4f6fb)}
 @media(max-width:600px){#map{width:104px;height:104px}
-  /* 狭い画面：1段目＝時間・目標・BGM、2段目＝小判と逃げ切り。地図は1段目の下の右側、状態の文字は左側 */
-  #time{order:0}#goalTag{order:1;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mute{order:2;padding:6px 12px;font-size:13px}
+  /* 狭い画面：1段目＝時間・目標・一時停止、2段目＝小判と逃げ切り・BGM（v6.6）。地図は1段目の下の右側、状態の文字は左側 */
+  #time{order:0}#goalTag{order:1;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pauseBtn{order:2}#mute .bw{display:none}#mute{order:5;margin-left:0;padding:6px 12px;font-size:13px}
   #top .brk{display:block;order:3;flex-basis:100%;height:0}#scoreTag{order:4}
   #info,#fx{max-width:calc(100% - 124px)}
   #map{top:calc(max(10px,env(safe-area-inset-top)) + 58px)}}
@@ -82,9 +88,9 @@ h1 b{color:var(--sky);font-weight:400}
 #dashBtn.on{background:var(--sky);color:var(--ink);box-shadow:0 0 18px var(--sky)}
 #dashBtn.lock{opacity:.45}
 #title{justify-content:flex-start}
-.ttl{font:400 clamp(48px,12vw,104px)/1 "Dela Gothic One";margin:0;transform:skewX(-10deg);text-shadow:0 6px 0 rgba(0,0,0,.35)}
+.ttl{font:400 clamp(44px,12vw,104px)/1.1 "Dela Gothic One";margin:0;text-shadow:0 6px 0 rgba(0,0,0,.35)}
 .ttl b{display:block;color:var(--sky);font-weight:400}
-.kari{display:inline-block;margin:10px 0 28px;background:var(--shu);color:#fff;font:400 14px "Dela Gothic One";padding:4px 12px;transform:skewX(-10deg)}
+.kari{display:inline-block;align-self:flex-start;margin:10px 0 28px;background:var(--shu);color:#fff;font:400 14px "Dela Gothic One";padding:4px 16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
 .tmenu{display:grid;gap:12px;max-width:420px}
 .tmenu .btn{text-align:left;font-size:22px;padding:16px 30px;transition:transform .15s,background .15s}
 .tmenu .btn:hover,.tmenu .btn:focus-visible{transform:translateX(12px);background:var(--sky);outline:none}
@@ -96,6 +102,8 @@ h1 b{color:var(--sky);font-weight:400}
 .vol{flex:1 1 180px;max-width:300px;height:32px;accent-color:var(--sky);cursor:pointer}
 .set output{font:400 15px "Dela Gothic One";min-width:2.5em}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
+/* v6.6：Dela Gothic One は字の幅が広く、漢字とかなが隣の字に接して見える（「選ぶ」「館へ」など）ので、字の間を少し空ける */
+h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#stamLbl,.card .id,.set output,#pauseBtn{letter-spacing:.07em}
 </style>
 </head>
 <body>
@@ -104,7 +112,7 @@ h1 b{color:var(--sky);font-weight:400}
 <div id="vig"></div><div id="vigDir"></div>
 <div id="hud">
   <div id="topcol">
-    <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><div class="tag" id="scoreTag">0点</div><button class="tag" id="mute">♪ BGM オン</button><span class="brk"></span></div>
+    <div id="top"><div class="tag" id="time">2:30</div><div class="tag" id="goalTag">目標</div><div class="tag" id="scoreTag">0点</div><button class="tag" id="mute" aria-label="BGM の切り替え">♪<span class="bw"> BGM</span> オン</button><button class="tag" id="pauseBtn" aria-label="一時停止">Ⅱ</button><span class="brk"></span></div>
     <div id="info"><span id="state"></span><span id="hint"></span></div>
     <div id="fx"></div>
   </div>
@@ -116,10 +124,17 @@ h1 b{color:var(--sky);font-weight:400}
   <canvas id="map" width="264" height="264"></canvas>
 </div>
 <div id="msg"></div>
+<div id="pause" role="dialog" aria-modal="true" aria-label="一時停止">
+  <h1>一時停止</h1>
+  <button class="btn alt" id="pResume">続ける</button>
+  <button class="btn" id="pBgm">♪ BGM オン</button>
+  <button class="btn" id="pTitle">タイトルに戻る</button>
+  <p>時間・鬼・体力は止まっています（PC は Esc でも開く・閉じる）</p>
+</div>
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.5</span>
+  <span class="kari">仮タイトル・試作 v6.6</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -148,7 +163,7 @@ h1 b{color:var(--sky);font-weight:400}
   <button class="btn backbtn" data-back="title">← タイトルへ</button>
   <h1>遊び方</h1>
   <div class="howto" style="max-width:640px">
-    <span><b>PC</b>：WASD／矢印キーで歩く。マウスのドラッグで見回す（画面をクリックするとマウスだけで見回せます。Escで解除）。Shift（または右下のボタン）でダッシュのオン／オフ。</span>
+    <span><b>PC</b>：WASD／矢印キーで歩く。マウスのドラッグで見回す（画面をクリックするとマウスだけで見回せます。Esc で解除）。右上の「Ⅱ」か Esc で一時停止。Shift（または右下のボタン）でダッシュのオン／オフ。</span>
     <span><b>スマホ</b>：画面の左半分に指を置くとスティックが出て、倒した方向へ歩きます。右半分をドラッグで見回し。右下のボタンでダッシュのオン／オフ。</span>
     <span><b>ダッシュ</b>：オンの間はとても速いが、体力が減る。オフ（歩き）の間は体力が溜まる。体力が尽きると自動でオフになり、25%まで溜まるまでダッシュできない。鬼は歩きより少し速いので、ここぞで使う。</span>
     <span><b>鬼</b>：6秒後に1体目が動き出し、40秒ごとに1体ずつ増える（最大4体）。近づくと足音と画面の縁の赤み（鬼のいる方向が濃い）で分かる。追われると BGM が太鼓の入った速い曲に変わる。近くの鬼や追ってくる鬼は、建物越しに赤く透けて見える。</span>
@@ -191,7 +206,7 @@ const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: tr
 // スコア：速さ（残り時間・近道）とスリル（逃げ切り）の両方を評価。小判で上乗せ
 const MULT = {C10: 1.0, C02: 1.2, C08: 1.2, C07: 1.5, RND: 1.2}, COIN = 100, CHEST = 500, COINS_N = 12;
 const ITEMS = {navi: ["ナビ", "#3ad6ff"], speed: ["加速", "#ffd23a"], heal: ["回復", "#3aff8a"], stop: ["鬼ストップ", "#ff7ad9"]};
-let D, adj, pos, game = null, scene, cam, ren, oniMeshes = [], goalGroup, signGroup, itemGroup, egrid, ngrid, LIVE, itemsOn = true;
+let paused = false, D, adj, pos, game = null, scene, cam, ren, oniMeshes = [], goalGroup, signGroup, itemGroup, egrid, ngrid, LIVE, itemsOn = true;
 const SAVED_ITEMS = (() => { try { return JSON.parse(localStorage.getItem("shijo-chase-settings") || "{}").items; } catch (_) { return undefined; } })();
 if (SAVED_ITEMS === false) itemsOn = false;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1149,12 +1164,12 @@ const CHASE = [  // 都節音階。細かく刻んで急かす 4小節
 const CHASE_BASS = [50, 50, 43, 45];
 const noteLen = (bar, s) => { let k = 1; while (s + k < 16 && bar[s + k] === null) k++; return k; };
 function sched() {
-  if (!live() || !game || game.done || !AU.bgm || !AU.drone) return;
+  if (!live() || !game || game.done || !AU.bgm || !AU.drone || paused) return;
   const tn = AU.tension, now = AU.ctx.currentTime;
   AU.mood += ((tn > 0.45 ? 1 : tn > 0.2 ? 0.4 : 0) - AU.mood) * (tn > AU.mood ? 0.08 : 0.01);
   if (AU.next < now - 0.2) AU.next = now + 0.02;   // タブが裏に回っていたら、まとめて鳴らさない
   const md = AU.mood, spb = 60 / (132 + md * 38) / 4;
-  while (AU.next < now + 0.12) {
+  while (AU.next < now + 0.3) {   // v6.6：先読みを 0.12→0.3秒に（重いコマがあっても刻みが途切れにくい）
     const t = AU.next, s = AU.step % 16, bar = (AU.step / 16) | 0;
     // 曲の切り替えは小節の頭だけ（追われ始めは即、落ち着くのはゆっくり）
     if (s === 0) AU.sec = md >= 0.5 ? "chase" : "calm";
@@ -1258,6 +1273,9 @@ function start(id) {
       mesh.position.set(pos[n][0], 1.4, -pos[n][1]); itemGroup.add(mesh);
       items.push({k, x: pos[n][0], y: pos[n][1], mesh, got: false}); }
   }
+  // v6.6：増える鬼の絵の準備（シェーダーの組み立て）を、出てくる瞬間ではなく始める前に済ませる。
+  // 以前は 40秒で2体目が初めて画面に出たときに 0.4〜0.7秒止まり、BGM の刻みが途切れていた
+  oniMeshes.forEach(m => m.visible = true); try { ren.compile(scene, cam); } catch (_) {}
   oniMeshes.forEach(m => m.visible = false);
   const mkOni = (node, last) => ({a: node, b: null, prog: 0, mode: "go", last, retarget: 0, lostT: 0});
   game = {c, t: 0, done: false, dist: 0, x: pos[s0][0], y: pos[s0][1], yaw: yaw0, pitch: 0, v: 0,
@@ -1265,7 +1283,7 @@ function start(id) {
     seen: 0, lastStep: 0, myStep: 0, road: -1, px: pos[s0][0], py: pos[s0][1]};
   $("goalTag").textContent = `${c.goal}へ行け`;
   show(null);
-  flash(`${c.goal}へ行け（最短 約${c.L0}m）`, 2400); last = performance.now();
+  flash(`${c.goal}へ行け`, 2400, `最短 約${c.L0}m`); last = performance.now(); setPause(false);
 }
 
 // ---- 鬼：道を走る。見つけたら追い、見失ったら最後に見た地点へ、その後はおおよその位置を嗅ぎつけて寄ってくる ----
@@ -1326,7 +1344,7 @@ function inputVec(t0, t1) {
 }
 const view = $("view");
 view.addEventListener("pointerdown", e => {
-  if (!game || game.done) return;
+  if (!game || game.done || paused) return;
   if (e.pointerType === "mouse") { mdrag = {x: e.clientX, y: e.clientY}; if (view.requestPointerLock) { try { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} } return; }
   if (e.clientX < innerWidth / 2 && !stick) { stick = {id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0}; const st = $("stick"); st.style.display = "block"; st.style.left = e.clientX + "px"; st.style.top = e.clientY + "px"; $("touchHint").style.display = "none"; }
   else if (!lookTouch) lookTouch = {id: e.pointerId, x: e.clientX, y: e.clientY};
@@ -1339,7 +1357,7 @@ addEventListener("pointermove", e => {
 });
 const release = e => { if (stick && e.pointerId === stick.id) { stick = null; $("stick").style.display = "none"; $("knob").style.transform = ""; } if (lookTouch && e.pointerId === lookTouch.id) lookTouch = null; if (e.pointerType === "mouse") mdrag = null; };
 addEventListener("pointerup", release); addEventListener("pointercancel", release);
-function look(dx, dy) { if (!game || game.done) return; game.yaw -= dx * 0.0035; game.pitch = Math.max(-0.6, Math.min(0.5, game.pitch - dy * 0.0025)); }
+function look(dx, dy) { if (!game || game.done || paused) return; game.yaw -= dx * 0.0035; game.pitch = Math.max(-0.6, Math.min(0.5, game.pitch - dy * 0.0025)); }
 
 // ---- 1コマの更新 ----
 function step(dt) {
@@ -1453,7 +1471,7 @@ function end(kind) {
   const key = g.c.id; let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
   const prev = best[key] ? best[key].score : 0, isBest = score > prev;
   if (isBest) { best[key] = {score, date: new Date().toISOString().slice(0, 10)}; try { localStorage.setItem("shijo-chase-best", JSON.stringify(best)); } catch (_) {} }
-  $("resScore").innerHTML = `<b>${score.toLocaleString()}</b> 点${isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
+  $("resScore").innerHTML = `<span class="sc"><b>${score.toLocaleString()}</b> 点</span>${isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
   const rows = [...parts.map(([a, v]) => [a, `${v.toLocaleString()} 点`]), ["倍率", `×${mult.toFixed(2)}（難しさ${itemsOn ? "" : "・アイテムなし"}）`],
     ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["ゴールまでの残り", kind === "clear" ? "0m" : `道のりで約${Math.round(goalLeft(g) / 10) * 10}m`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`]];
   $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
@@ -1465,7 +1483,15 @@ function end(kind) {
 }
 
 let flashT = 0;
-function flash(t, ms) { const m = $("msg"); m.textContent = t; m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, ms); }
+// v6.6：sub は小さい2行目。どの行も画面の幅（左右 16px を除く）に収まるよう、はみ出すときは文字を縮める
+function flash(t, ms, sub) {
+  const m = $("msg"); m.textContent = ""; m.style.fontSize = "";
+  const line = (txt, cls) => { const d = document.createElement("div"); d.textContent = txt; if (cls) d.className = cls; m.appendChild(d); return d; };
+  const ls = [line(t)]; if (sub) ls.push(line(sub, "msub"));
+  const w = m.clientWidth, over = Math.max(...ls.map(d => d.scrollWidth / Math.max(1, w)));
+  if (over > 1) m.style.fontSize = (parseFloat(getComputedStyle(m).fontSize) / over * 0.97).toFixed(1) + "px";
+  m.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => m.style.opacity = 0, ms);
+}
 
 function hud() {
   const g = game; if (!g) return;
@@ -1477,7 +1503,7 @@ function hud() {
   const db = $("dashBtn"); db.classList.toggle("on", !!g.dashOn); db.classList.toggle("lock", g.stLock); db.setAttribute("aria-pressed", !!g.dashOn);
   db.textContent = g.stLock ? "息切れ" : g.dashOn ? "ダッシュ中" : "ダッシュ";
   $("stamFill").style.width = (g.st / ST_MAX * 100).toFixed(1) + "%"; $("stam").classList.toggle("low", g.stLock || g.st < 25);
-  $("stamLbl").textContent = g.fx.speed ? "体力（加速中・減らない）" : g.stLock ? "体力（息切れ・回復中）" : g.dashOn ? "体力（ダッシュで減少中）" : "体力（歩きで回復中）";
+  $("stamLbl").textContent = g.fx.speed ? "体力（加速中・減らない）" : g.stLock ? "体力（息切れ・回復中）" : g.dashOn ? "体力（ダッシュで減少中）" : g.v > 0.5 ? "体力（歩きで回復中）" : "体力（回復中）";
   $("fx").innerHTML = Object.entries(g.fx).map(([k, t]) => `<span>${esc(ITEMS[k][0])} ${Math.ceil(t - g.t)}</span>`).join("");
   const nv = $("navi");
   if (g.fx.navi) { const ang = Math.atan2(g.c.gy - g.y, g.c.gx - g.x) - g.yaw; nv.style.display = "block"; nv.style.transform = `rotate(${(-ang).toFixed(3)}rad)`; } else nv.style.display = "none";
@@ -1503,7 +1529,8 @@ function frame(now) {
   const t0 = last, raw = Math.max(0, (now - last) / 1000); last = now;
   const dt = Math.min(0.25, raw);
   if (!ren) return;
-  if (game) {
+  if (game && paused) { /* 一時停止中：ゲームは進めず、絵だけ描く */ }
+  else if (game) {
     INP = inputVec(Math.max(t0, now - dt * 1000), now);
     const n = Math.max(1, Math.ceil(dt / 0.05 - 1e-6));
     for (let i = 0; i < n; i++) step(dt / n);
@@ -1538,8 +1565,35 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-const setBgm = on => { AU.bgm = on; save(); $("mute").textContent = on ? "♪ BGM オン" : "♪ BGM オフ"; $("bgmOn").setAttribute("aria-pressed", on); $("bgmOff").setAttribute("aria-pressed", !on); if (on) { audioStart(); if (game && !game.done) droneOn(); } else droneOff(); };
+const setBgm = on => { AU.bgm = on; save(); $("mute").innerHTML = `♪<span class="bw"> BGM</span> ${on ? "オン" : "オフ"}`; $("bgmOn").setAttribute("aria-pressed", on); $("bgmOff").setAttribute("aria-pressed", !on); if (on) { audioStart(); if (game && !game.done) droneOn(); } else droneOff(); };
 $("mute").onclick = () => setBgm(!AU.bgm); $("bgmOn").onclick = () => setBgm(true); $("bgmOff").onclick = () => setBgm(false);
+// ---- 一時停止（v6.6）：右上の「Ⅱ」、PC は Esc（マウスで見回している間は、Esc で見回しが解除されたときに開く） ----
+function setPause(on) {
+  on = !!on && !!game && !game.done; if (on === paused) return;
+  paused = on; $("pause").classList.toggle("on", on);
+  if (on) {
+    clearKeys(); if (stick) { stick = null; $("stick").style.display = "none"; $("knob").style.transform = ""; } lookTouch = null; mdrag = null;
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (_) {}
+    $("pBgm").textContent = AU.bgm ? "♪ BGM オン" : "♪ BGM オフ"; $("msg").style.opacity = 0;
+    setTimeout(() => $("pResume").focus({preventScroll: true}), 0);
+  } else {
+    last = performance.now();
+    if (AU.ctx) AU.next = Math.max(AU.next, AU.ctx.currentTime + 0.05);   // 止めていた間の分をまとめて鳴らさない
+  }
+}
+$("pauseBtn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
+$("pauseBtn").onclick = () => setPause(true);
+$("pResume").onclick = () => setPause(false);
+$("pBgm").onclick = () => { setBgm(!AU.bgm); $("pBgm").textContent = AU.bgm ? "♪ BGM オン" : "♪ BGM オフ"; };
+$("pTitle").onclick = () => { setPause(false); if (game) { game.done = true; AU.tension = 0; droneOff(); } game = null; ["vig", "vigDir", "speed"].forEach(k => $(k).style.opacity = 0); $("msg").style.opacity = 0; show("title"); };
+// 見回しの解除（Esc）で開いた直後の同じ Esc で閉じないように、少しの間は Esc を受け付けない
+let unlockPauseAt = -1e9;
+addEventListener("keydown", e => { if (kcode(e) !== "Escape" || e.repeat || !game || game.done) return; e.preventDefault();
+  if (performance.now() - unlockPauseAt < 400) return; setPause(!paused); });
+document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement) return;
+  if (game && !game.done && !paused) { setPause(true); unlockPauseAt = performance.now(); } });
+// タブが裏に回ったら一時停止にする
+document.addEventListener("visibilitychange", () => { if (document.hidden && game && !game.done) setPause(true); });
 $("again").onclick = () => start(game.c.id);
 $("back").onclick = () => { game = null; show("menu"); };
 $("toTitle").onclick = () => { game = null; show("title"); };
@@ -1554,7 +1608,7 @@ const volUI = (id, key, apply) => { const el = $(id), out = $(id + "T"); el.valu
 volUI("bgmVol", "bgmVol", () => { if (AU.music) AU.music.gain.setTargetAtTime(bgmGain(), AU.ctx.currentTime, 0.05); });
 volUI("sfxVol", "sfxVol", () => { audioStart(); if (AU.sfx) { AU.sfx.gain.value = sfxGain(); thump(0.25, 150); } });
 // ダッシュ：ボタン（またはShift）でオン／オフを切り替える
-const toggleDash = () => { const g = game; if (!g || g.done) return; if (g.stLock && !g.dashOn) { flash("息切れ中…", 700); return; } g.dashOn = !g.dashOn; };
+const toggleDash = () => { const g = game; if (!g || g.done || paused) return; if (g.stLock && !g.dashOn) { flash("息切れ中…", 700); return; } g.dashOn = !g.dashOn; };
 $("dashBtn").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); toggleDash(); });
 addEventListener("keydown", e => { const c = kcode(e); if ((c === "ShiftLeft" || c === "ShiftRight") && !e.repeat) toggleDash(); });
 }
