@@ -134,14 +134,14 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.6</span>
+  <span class="kari">仮タイトル・試作 v6.7</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
     <button class="btn" id="goHow">遊び方</button>
   </div>
   <p class="credit">道路・店名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。<br>
-  建物：「<a href="https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）京都市（2025年度）</a>」（国土交通省）を加工して作成（範囲の切り出し・簡略化・形式の変換・夜景用の色付け。一部の建物の写真テクスチャは縮小してまとめ、色味を変えて使用）。<br>
+  建物：「<a href="https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）京都市（2025年度）</a>」（国土交通省）を加工して作成（範囲の切り出し・簡略化・形式の変換・夜景用の色付け）。<br>
   航空写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院、全国最新写真（シームレス））を加工して作成（夜景用に暗くし、道路の部分を塗りつぶして表示）。<br>
   音楽はページ内で自動生成しています。</p>
 </section>
@@ -470,10 +470,7 @@ function buildCity() {
 
 // ===== v6：PLATEAU の建物（区画ごとに近くだけ読み込む）と、国土地理院の航空写真の地面 =====
 // 建物：sim/export_plateau.py が書き出した game/plateau/c_i_j.bin。読めなければ v5 の OSM の建物に戻す
-const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false, ok: 0, ng: 0, fallback: null, texSet: null, tex: null};
-// v6.7（試作）：PLATEAU の写真テクスチャを、四条烏丸の4棟（大丸・京都経済センター・COCON・LAQUE）の周り約100m とゴールの建物に貼る。
-// URL に ?tex=0 を付けると今までの見た目（手描きの外壁）に戻る
-const TEX_ON = new URLSearchParams(location.search).get("tex") !== "0";
+const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false, ok: 0, ng: 0, fallback: null};
 // 読み込みの失敗をローカルで再現する（localhost で ?fail=plateau,aerial を付けたときだけ）
 const FAIL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? (new URLSearchParams(location.search).get("fail") || "").split(",") : [];
 // 時間切れつきの fetch（遅すぎる・止まったままの環境でも先へ進めるように）
@@ -482,7 +479,7 @@ function fetchT(url, ms) { const ac = new AbortController(), t = setTimeout(() =
 function plateauGiveUp(why) {
   if (PL.failed) return; PL.failed = true; console.warn("PLATEAU をやめて OSM の建物を使う：", why);
   PL.chunks.forEach(e => { if (e.mesh) { scene.remove(e.mesh); e.mesh.traverse(o => o.geometry && o.geometry.dispose()); } });
-  PL.chunks.clear(); PL.idx = null; texDrop(); if (PL.fallback) PL.fallback();
+  PL.chunks.clear(); PL.idx = null; if (PL.fallback) PL.fallback();
 }
 // v6.1：外壁は 5 種類（ビル・マンション・町家・寺社・1階の店先）。建物ごとの色味は頂点色、
 // 窓明かりの割合は頂点の lit で持ち、窓ごとの点灯はシェーダーで決める（テクスチャを増やさずに見た目を散らす）
@@ -585,7 +582,7 @@ function plateauUpdate(x, y) {
     const k = i + "," + j, d = Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - y), e = PL.chunks.get(k);
     if (!e && d < PL.R_IN && PL.loading < 4) {
       const ent = {mesh: null}; PL.chunks.set(k, ent); PL.loading++;
-      fetchT(FAIL.includes("plateau") ? "plateau/__fail__.bin" : `plateau/c_${i}_${j}${PL.texSet && PL.texSet.has(k) ? "_t" : ""}.bin`, 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      fetchT(FAIL.includes("plateau") ? "plateau/__fail__.bin" : `plateau/c_${i}_${j}.bin`, 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then(b => { if (PL.chunks.get(k) !== ent || !PL.idx) return; ent.mesh = plateauChunkMesh(b, i, j); scene.add(ent.mesh); PL.ok++; })
         .catch(err => { console.warn("plateau chunk", k, err); PL.ng++; if (PL.chunks.get(k) === ent) PL.chunks.delete(k);
           // 1つも読めないまま3つ失敗したら、建物が無い街にならないよう OSM の街へ切り替える
@@ -600,46 +597,8 @@ function plateauUpdate(x, y) {
 function plateauStart(fallback) {
   PL.fallback = fallback;
   fetchT("plateau/index.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(ix => { if (PL.failed) return; PL.mats = plateauMats();
-      // テクスチャの建物を先に読み、読めたときだけ、その建物を除いた区画（c_i_j_t.bin）を使う。読めなければ今までの見た目
-      const go = () => { if (PL.failed) return; PL.idx = ix; console.log("plateau", ix.chunks.length, "chunks", PL.texSet ? "tex " + PL.texSet.size : "no tex"); };
-      if (TEX_ON && ix.tex_chunks && ix.tex_chunks.length) texLoad(ix).then(go, err => { console.warn("PLATEAU のテクスチャを読めない（今までの見た目）", err); texDrop(); go(); });
-      else go(); })
+    .then(ix => { if (PL.failed) return; PL.idx = ix; PL.mats = plateauMats(); console.log("plateau", ix.chunks.length, "chunks"); })
     .catch(err => plateauGiveUp("index.json を読めない（" + err + "）"));
-}
-// v6.7：テクスチャの建物（sim/plateau_tex.py が書いた plateau/tex/）。アトラスごとに1つの描画
-// 写真は昼のものなので、夜の場面に合わせて暗い青に寄せ、少しだけ自分で光らせる（暗すぎて形が分からなくならないように）
-function texLoad(ix) {
-  return Promise.all([fetchT("plateau/tex/tex.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-                      fetchT("plateau/tex/tex.bin", 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })])
-    .then(([tj, buf]) => {
-      const dv = new DataView(buf), grp = new THREE.Group(), loader = new THREE.TextureLoader(); let off = 0; const na = dv.getUint32(off, true); off += 4;
-      for (let a = 0; a < na; a++) {
-        const n = dv.getUint32(off, true); off += 4;
-        const P = new Int16Array(buf.slice(off, off + n * 6)); off += n * 6;
-        const U = new Uint16Array(buf.slice(off, off + n * 4)); off += n * 4;
-        const N = new Int8Array(buf.slice(off, off + n * 3)); off += n * 3; if ((n * 3) % 2) off += 1;
-        if (!n) continue;
-        const p = new Float32Array(n * 3), u = new Float32Array(n * 2), nr = new Float32Array(n * 3);
-        for (let k = 0; k < n; k++) { p[k * 3] = P[k * 3] / 10; p[k * 3 + 1] = P[k * 3 + 1] / 10; p[k * 3 + 2] = -P[k * 3 + 2] / 10;
-          nr[k * 3] = N[k * 3] / 127; nr[k * 3 + 1] = N[k * 3 + 1] / 127; nr[k * 3 + 2] = -N[k * 3 + 2] / 127; }
-        for (let k = 0; k < n * 2; k++) u[k] = U[k] / 65535;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.BufferAttribute(p, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nr, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(u, 2));
-        geo.computeBoundingSphere();
-        const t = loader.load("plateau/tex/" + tj.atlases[a], undefined, undefined, () => console.warn("tex atlas failed", tj.atlases[a]));
-        t.anisotropy = MAXANI;
-        const mat = new THREE.MeshLambertMaterial({map: t, color: 0xa8b0cc, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.17, side: THREE.DoubleSide});
-        grp.add(new THREE.Mesh(geo, mat));
-      }
-      PL.tex = grp; scene.add(grp);
-      PL.texSet = new Set(ix.tex_chunks.map(([i, j]) => i + "," + j));
-    });
-}
-function texDrop() {
-  if (!PL.tex) return; scene.remove(PL.tex);
-  PL.tex.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } });
-  PL.tex = null; PL.texSet = null;
 }
 // 地面：地理院タイル（全国最新写真（シームレス））を実行時に読み込む（同梱はしない）。読めなければ暗い地面のまま
 const LAT0 = 35.0035, LON0 = 135.762, MXm = 111320 * Math.cos(LAT0 * Math.PI / 180), MYm = 110574;
@@ -1148,7 +1107,7 @@ function buildWorld() {
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }, TEX_ON});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
