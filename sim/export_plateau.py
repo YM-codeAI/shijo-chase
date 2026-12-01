@@ -24,6 +24,9 @@ SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 REAL = sys.argv[4] if len(sys.argv) > 4 else None
 DROPF = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_drop.json")
 DROP = set(json.load(open(DROPF, encoding="utf-8"))["drop"]) if os.path.exists(DROPF) else set()
+# v6.7 試作（tex-trial）：PLATEAU の写真から取り出した建物ごとの壁・屋根の色（sim/plateau_color.py）。無ければ今までの色
+COLF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_colors.json")
+COLORS = json.load(open(COLF, encoding="utf-8"))["colors"] if os.path.exists(COLF) else {}
 NG = 9
 
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -193,6 +196,11 @@ def main():
             lmk = next((k for k, x, y in lm_pt if abs(x - cx) < 60 and abs(y - cy) < 60 and any(inpoly(x, y, f) for f in o["F"])), None)
         rnd = rng_for(o["id"])
         wallg, col, roofc, lit = look(o, temple, H, rnd, lmk)
+        roofc = (roofc,) * 3
+        pc = COLORS.get(o["id"])
+        if pc:   # 写真の色：壁（寺社は除く）と屋根。外壁の手描きの模様と窓明かりはそのまま
+            if "W" in pc and wallg != 2: col = tuple(pc["W"]); stat["photo_wall"] = stat.get("photo_wall", 0) + 1
+            if "R" in pc: roofc = tuple(pc["R"]); stat["photo_roof"] = stat.get("photo_roof", 0) + 1
         if lmk: stat[lmk] = stat.get(lmk, 0) + 1
         st = o["st"] or max(1, round(H / 3.3))
         fh = min(4.5, max(2.8, H / st)) if H > 0 else 3.3    # 1階ぶんの高さ
@@ -250,7 +258,7 @@ def main():
                 else:                # 屋根：上から見た座標
                     u0 = math.floor(min(p[0] for p in (a, b, c)) / 4); v0 = math.floor(min(p[1] for p in (a, b, c)) / 4)
                     for p in (a, b, c): uv += [round((p[0] / 4 - u0) * 64), round((p[1] / 4 - v0) * 64)]
-                if g in (3, 4): rgba = (m["roof"],) * 3 + (0,)
+                if g in (3, 4): rgba = m["roof"] + (0,)
                 elif g == 6: rgba = (255, 255, 255, max(150, m["lit"]))   # 店先は多めに灯す
                 else: rgba = m["col"] + (m["lit"],)
                 for p in (a, b, c):
