@@ -1597,7 +1597,7 @@ function hud() {
   const db = $("dashBtn"); db.classList.toggle("on", !!g.dashOn); db.classList.toggle("lock", g.stLock); db.setAttribute("aria-pressed", !!g.dashOn);
   db.textContent = g.stLock ? "息切れ" : g.dashOn ? "ダッシュ中" : "ダッシュ";
   $("stamFill").style.width = (g.st / ST_MAX * 100).toFixed(1) + "%"; $("stam").classList.toggle("low", g.stLock || g.st < 25);
-  $("stamLbl").textContent = g.fx.speed ? "体力（加速中・減らない）" : g.stLock ? "体力（息切れ・回復中）" : g.dashOn ? "体力（ダッシュで減少中）" : g.v > 0.5 ? "体力（歩きで回復中）" : "体力（回復中）";
+  $("stamLbl").textContent = g.fx.speed ? "体力（加速中・減らない）" : g.stLock ? "体力（息切れ・回復中）" : g.dashing ? "体力（ダッシュで減少中）" : g.v > 0.5 ? "体力（歩きで回復中）" : "体力（回復中）";   // v6.7：ダッシュをオンのまま止まっているときは減らない（回復する）ので「回復中」
   $("fx").innerHTML = Object.entries(g.fx).map(([k, t]) => `<span>${esc(ITEMS[k][0])} ${Math.ceil(t - g.t)}</span>`).join("");
   const nv = $("navi");
   if (g.fx.navi) { const ang = Math.atan2(g.c.gy - g.y, g.c.gx - g.x) - g.yaw; nv.style.display = "block"; nv.style.transform = `rotate(${(-ang).toFixed(3)}rad)`; } else nv.style.display = "none";
