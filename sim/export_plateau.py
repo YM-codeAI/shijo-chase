@@ -20,10 +20,6 @@
 import sys, os, json, math, struct, random, hashlib
 
 CHUNK = 160.0
-SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
-REAL = sys.argv[4] if len(sys.argv) > 4 else None
-DROPF = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_drop.json")
-DROP = set(json.load(open(DROPF, encoding="utf-8"))["drop"]) if os.path.exists(DROPF) else set()
 NG = 9
 
 def sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -197,7 +193,7 @@ def main():
         st = o["st"] or max(1, round(H / 3.3))
         fh = min(4.5, max(2.8, H / st)) if H > 0 else 3.3    # 1階ぶんの高さ
         shop_ok = wallg in (0, 5, 8) and o["use"] in COMMERCIAL and H > SHOP_H + 1.5 and wallg != 8
-        meta = {"H": H, "fh": fh, "col": col, "lit": lit, "roof": roofc}
+        meta = {"H": H, "fh": fh, "col": col, "lit": lit, "roof": roofc, "tex": o["id"] in TEXIDS}
         key = (math.floor(cx / CHUNK), math.floor(cy / CHUNK))
         ch = chunks.setdefault(key, [[] for _ in range(NG)])
         stat["bldg"] += 1
@@ -225,8 +221,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
         if f.startswith("c_") and f.endswith(".bin"): os.remove(os.path.join(OUT, f))
-    index = []; total = 0
-    for (i, j), groups in sorted(chunks.items()):
+    index = []; total = 0; texch = []
+    def write(i, j, groups):
         ox, oy = (i + 0.5) * CHUNK, (j + 0.5) * CHUNK
         buf = bytearray(struct.pack("<I", len(groups)))
         for g, tris in enumerate(groups):
@@ -264,13 +260,26 @@ def main():
             buf += struct.pack("<%db" % len(nr), *nr)
             if len(nr) % 2: buf += b"\0"      # 2 バイト境界に揃える
             buf += bytes(cl)
-        fn = "c_%d_%d.bin" % (i, j)
-        open(os.path.join(OUT, fn), "wb").write(buf); total += len(buf)
+        return buf
+    for (i, j), groups in sorted(chunks.items()):
+        buf = write(i, j, groups)
+        open(os.path.join(OUT, "c_%d_%d.bin" % (i, j)), "wb").write(buf); total += len(buf)
         index.append([i, j, sum(len(t) for t in groups)])
-    json.dump({"chunk": CHUNK, "chunks": index,
+        # v6.7：写真テクスチャを貼る建物（sim/plateau_tex_ids.json）を除いた区画。?tex=1 のときはこちらを読む
+        if any(t[4]["tex"] for tris in groups for t in tris):
+            open(os.path.join(OUT, "c_%d_%d_t.bin" % (i, j)), "wb").write(write(i, j, [[t for t in tris if not t[4]["tex"]] for tris in groups]))
+            texch.append([i, j])
+    json.dump({"chunk": CHUNK, "chunks": index, "tex_chunks": texch,
                "source": "3D都市モデル（Project PLATEAU）京都市（2025年度）",
                "source_url": "https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025"},
               open(os.path.join(OUT, "index.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print(stat, "chunks", len(index), "bytes", total)
+    print(stat, "chunks", len(index), "bytes", total, "tex chunks", len(texch))
 
-main()
+if __name__ == "__main__":
+    SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+    REAL = sys.argv[4] if len(sys.argv) > 4 else None
+    DROPF = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_drop.json")
+    DROP = set(json.load(open(DROPF, encoding="utf-8"))["drop"]) if os.path.exists(DROPF) else set()
+    TEXF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_tex_ids.json")   # v6.7：plateau_tex.py geom が書く
+    TEXIDS = set(json.load(open(TEXF, encoding="utf-8"))["ids"]) if os.path.exists(TEXF) else set()
+    main()

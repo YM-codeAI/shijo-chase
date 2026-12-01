@@ -141,8 +141,8 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
     <button class="btn" id="goHow">遊び方</button>
   </div>
   <p class="credit">道路・店名：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）。<br>
-  建物：「<a href="https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）京都市（2025年度）</a>」（国土交通省）を加工して作成（範囲の切り出し・簡略化・形式の変換・夜景用の色付け）。<br>
-  航空写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院、全国最新写真（シームレス））を夜景用に暗くして表示。<br>
+  建物：「<a href="https://www.geospatial.jp/ckan/dataset/plateau-26100-kyoto-shi-2025" target="_blank" rel="noopener">3D都市モデル（Project PLATEAU）京都市（2025年度）</a>」（国土交通省）を加工して作成（範囲の切り出し・簡略化・形式の変換・夜景用の色付け。一部の建物の写真テクスチャは縮小してまとめ、色味を変えて使用）。<br>
+  航空写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（国土地理院、全国最新写真（シームレス））を加工して作成（夜景用に暗くし、道路の部分を塗りつぶして表示）。<br>
   音楽はページ内で自動生成しています。</p>
 </section>
 
@@ -257,6 +257,22 @@ function near(x, y, grid, r) { const C = 20, out = []; const gx = Math.floor(x /
 function eK(e) { return e[4] ? e[4].length >> 1 : 1; }
 function eW(e, p, sd) { if (!e[4]) return e[3] === 1 ? 1.6 : e[3] + 0.8; return e[4][2 * p + (sd > 0 ? 0 : 1)]; }
 function eExt(e, end) { return e[5] ? e[5][end] : (e[3] === 1 ? 1.6 : e[3] + 0.8); }
+// v6.7：上下線が別々の道（烏丸通など。OSM で一方通行の2本）の相方までの距離（m。辺の左側＝正、右側＝負。相方が無ければ 0）
+// 同じ名前の大通りで、ほぼ平行、4〜25m 離れていて、並んでいる区間があるもの
+let TWIN = null;
+function twin(i) {
+  if (!TWIN) { TWIN = new Float32Array(D.edges.length);
+    D.edges.forEach((e, i) => { if (e[3] < 6) return; const A = pos[e[0]], B = pos[e[1]], L = dist(A, B); if (L < 1) return;
+      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2; let best = 0;
+      for (const j of new Set(near(mx, my, egrid, 2))) { const f = D.edges[j]; if (j === i || f[2] !== e[2] || f[3] < 6) continue;
+        const C = pos[f[0]], E = pos[f[1]], M = dist(C, E); if (M < 1) continue;
+        if (Math.abs(((E[0] - C[0]) * ux + (E[1] - C[1]) * uy) / M) < 0.97) continue;
+        const qx = (C[0] + E[0]) / 2 - A[0], qy = (C[1] + E[1]) / 2 - A[1], t = qx * ux + qy * uy, off = -qx * uy + qy * ux;
+        if (Math.abs(off) < 4 || Math.abs(off) > 25 || t < -M / 2 - 5 || t > L + M / 2 + 5) continue;
+        if (!best || Math.abs(off) < Math.abs(best)) best = off; }
+      TWIN[i] = best; }); }
+  return TWIN[i];
+}
 // 点が辺 i の帯からどれだけはみ出しているか（負なら中）。sim/fit_roads.py の band() と同じ形
 function bandOut(i, x, y) {
   const e = D.edges[i], A = pos[e[0]], B = pos[e[1]], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1e-9, ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
@@ -454,7 +470,10 @@ function buildCity() {
 
 // ===== v6：PLATEAU の建物（区画ごとに近くだけ読み込む）と、国土地理院の航空写真の地面 =====
 // 建物：sim/export_plateau.py が書き出した game/plateau/c_i_j.bin。読めなければ v5 の OSM の建物に戻す
-const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false, ok: 0, ng: 0, fallback: null};
+const PL = {idx: null, mats: null, chunks: new Map(), loading: 0, R_IN: 300, R_OUT: 420, failed: false, ok: 0, ng: 0, fallback: null, texSet: null, tex: null};
+// v6.7（試作）：PLATEAU の写真テクスチャを、四条烏丸の4棟（大丸・京都経済センター・COCON・LAQUE）の周り約100m とゴールの建物に貼る。
+// URL に ?tex=0 を付けると今までの見た目（手描きの外壁）に戻る
+const TEX_ON = new URLSearchParams(location.search).get("tex") !== "0";
 // 読み込みの失敗をローカルで再現する（localhost で ?fail=plateau,aerial を付けたときだけ）
 const FAIL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? (new URLSearchParams(location.search).get("fail") || "").split(",") : [];
 // 時間切れつきの fetch（遅すぎる・止まったままの環境でも先へ進めるように）
@@ -463,7 +482,7 @@ function fetchT(url, ms) { const ac = new AbortController(), t = setTimeout(() =
 function plateauGiveUp(why) {
   if (PL.failed) return; PL.failed = true; console.warn("PLATEAU をやめて OSM の建物を使う：", why);
   PL.chunks.forEach(e => { if (e.mesh) { scene.remove(e.mesh); e.mesh.traverse(o => o.geometry && o.geometry.dispose()); } });
-  PL.chunks.clear(); PL.idx = null; if (PL.fallback) PL.fallback();
+  PL.chunks.clear(); PL.idx = null; texDrop(); if (PL.fallback) PL.fallback();
 }
 // v6.1：外壁は 5 種類（ビル・マンション・町家・寺社・1階の店先）。建物ごとの色味は頂点色、
 // 窓明かりの割合は頂点の lit で持ち、窓ごとの点灯はシェーダーで決める（テクスチャを増やさずに見た目を散らす）
@@ -566,7 +585,7 @@ function plateauUpdate(x, y) {
     const k = i + "," + j, d = Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - y), e = PL.chunks.get(k);
     if (!e && d < PL.R_IN && PL.loading < 4) {
       const ent = {mesh: null}; PL.chunks.set(k, ent); PL.loading++;
-      fetchT(FAIL.includes("plateau") ? "plateau/__fail__.bin" : `plateau/c_${i}_${j}.bin`, 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      fetchT(FAIL.includes("plateau") ? "plateau/__fail__.bin" : `plateau/c_${i}_${j}${PL.texSet && PL.texSet.has(k) ? "_t" : ""}.bin`, 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then(b => { if (PL.chunks.get(k) !== ent || !PL.idx) return; ent.mesh = plateauChunkMesh(b, i, j); scene.add(ent.mesh); PL.ok++; })
         .catch(err => { console.warn("plateau chunk", k, err); PL.ng++; if (PL.chunks.get(k) === ent) PL.chunks.delete(k);
           // 1つも読めないまま3つ失敗したら、建物が無い街にならないよう OSM の街へ切り替える
@@ -581,8 +600,46 @@ function plateauUpdate(x, y) {
 function plateauStart(fallback) {
   PL.fallback = fallback;
   fetchT("plateau/index.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(ix => { if (PL.failed) return; PL.idx = ix; PL.mats = plateauMats(); console.log("plateau", ix.chunks.length, "chunks"); })
+    .then(ix => { if (PL.failed) return; PL.mats = plateauMats();
+      // テクスチャの建物を先に読み、読めたときだけ、その建物を除いた区画（c_i_j_t.bin）を使う。読めなければ今までの見た目
+      const go = () => { if (PL.failed) return; PL.idx = ix; console.log("plateau", ix.chunks.length, "chunks", PL.texSet ? "tex " + PL.texSet.size : "no tex"); };
+      if (TEX_ON && ix.tex_chunks && ix.tex_chunks.length) texLoad(ix).then(go, err => { console.warn("PLATEAU のテクスチャを読めない（今までの見た目）", err); texDrop(); go(); });
+      else go(); })
     .catch(err => plateauGiveUp("index.json を読めない（" + err + "）"));
+}
+// v6.7：テクスチャの建物（sim/plateau_tex.py が書いた plateau/tex/）。アトラスごとに1つの描画
+// 写真は昼のものなので、夜の場面に合わせて暗い青に寄せ、少しだけ自分で光らせる（暗すぎて形が分からなくならないように）
+function texLoad(ix) {
+  return Promise.all([fetchT("plateau/tex/tex.json", 10000).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+                      fetchT("plateau/tex/tex.bin", 15000).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })])
+    .then(([tj, buf]) => {
+      const dv = new DataView(buf), grp = new THREE.Group(), loader = new THREE.TextureLoader(); let off = 0; const na = dv.getUint32(off, true); off += 4;
+      for (let a = 0; a < na; a++) {
+        const n = dv.getUint32(off, true); off += 4;
+        const P = new Int16Array(buf.slice(off, off + n * 6)); off += n * 6;
+        const U = new Uint16Array(buf.slice(off, off + n * 4)); off += n * 4;
+        const N = new Int8Array(buf.slice(off, off + n * 3)); off += n * 3; if ((n * 3) % 2) off += 1;
+        if (!n) continue;
+        const p = new Float32Array(n * 3), u = new Float32Array(n * 2), nr = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) { p[k * 3] = P[k * 3] / 10; p[k * 3 + 1] = P[k * 3 + 1] / 10; p[k * 3 + 2] = -P[k * 3 + 2] / 10;
+          nr[k * 3] = N[k * 3] / 127; nr[k * 3 + 1] = N[k * 3 + 1] / 127; nr[k * 3 + 2] = -N[k * 3 + 2] / 127; }
+        for (let k = 0; k < n * 2; k++) u[k] = U[k] / 65535;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(p, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nr, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(u, 2));
+        geo.computeBoundingSphere();
+        const t = loader.load("plateau/tex/" + tj.atlases[a], undefined, undefined, () => console.warn("tex atlas failed", tj.atlases[a]));
+        t.anisotropy = MAXANI;
+        const mat = new THREE.MeshLambertMaterial({map: t, color: 0xa8b0cc, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.17, side: THREE.DoubleSide});
+        grp.add(new THREE.Mesh(geo, mat));
+      }
+      PL.tex = grp; scene.add(grp);
+      PL.texSet = new Set(ix.tex_chunks.map(([i, j]) => i + "," + j));
+    });
+}
+function texDrop() {
+  if (!PL.tex) return; scene.remove(PL.tex);
+  PL.tex.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } });
+  PL.tex = null; PL.texSet = null;
 }
 // 地面：地理院タイル（全国最新写真（シームレス））を実行時に読み込む（同梱はしない）。読めなければ暗い地面のまま
 const LAT0 = 35.0035, LON0 = 135.762, MXm = 111320 * Math.cos(LAT0 * Math.PI / 180), MYm = 110574;
@@ -625,9 +682,24 @@ function buildAerial(scene, ground) {
   const done = () => { if (++got === 1) { scene.add(mesh); AER.ok = true; } clearTimeout(pend); pend = setTimeout(() => tex.needsUpdate = true, 120); };
   // ミニマップ用：世界座標 → 写真の画素
   AER.cv = cv; AER.px = (x, y) => { const [la, lo] = ll(x, y), t = tf(la, lo); return [(t[0] - tx0) * S, (t[1] - ty0) * S]; };
+  // v6.7：道路の部分は写真を使わず塗る（止まっている車や建物の影が道路に出ないように）。道の帯より 1m 広く塗る
+  const roads = new Path2D(), walks = new Path2D();
+  D.edges.forEach((e, ei) => {
+    const [a, b, nm, h] = e; if (h === 1) return; const [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e);
+    const quad = (path, t0, t1, wl, wr) => { const P = (t, o) => AER.px(x1 + ux * t + nx * o, y1 + uy * t + ny * o), q = [P(t0, wl), P(t0, -wr), P(t1, -wr), P(t1, wl)];
+      path.moveTo(q[0][0], q[0][1]); for (let j = 1; j < 4; j++) path.lineTo(q[j][0], q[j][1]); path.closePath(); };
+    for (let p = 0; p < k; p++) quad(roads, p * L / k - 0.5, (p + 1) * L / k + 0.5, eW(e, p, 1) + 1, eW(e, p, -1) + 1);
+    quad(roads, -eExt(e, 0) - 1, 0, eW(e, 0, 1) + 1, eW(e, 0, -1) + 1); quad(roads, L, L + eExt(e, 1) + 1, eW(e, k - 1, 1) + 1, eW(e, k - 1, -1) + 1);
+    if (h >= 6) for (let p = 0; p < k; p++) for (const sd of [1, -1]) {   // 大通りの歩道（buildStreets の石畳の帯と同じ範囲）
+      if (twin(ei) * sd > 0) continue;
+      const o1 = Math.min(h + 0.8 - (SIDEWALK[h] || 3), eW(e, p, sd) - 0.6), o2 = eW(e, p, sd) + 1;
+      quad(walks, p * L / k, (p + 1) * L / k, sd > 0 ? o2 : -o1, sd > 0 ? -o1 : o2); }
+  });
+  const paintRoads = (x, y) => { g2.save(); g2.beginPath(); g2.rect(x, y, S, S); g2.clip(); g2.fillStyle = "#3a3c42"; g2.fill(roads); g2.fillStyle = "#6c6962"; g2.fill(walks); g2.restore(); };
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const im = new Image(); im.crossOrigin = "anonymous";
-    im.onload = () => { g2.drawImage(im, (tx - tx0) * S, (ty - ty0) * S); done(); };
+    im.onload = () => { g2.drawImage(im, (tx - tx0) * S, (ty - ty0) * S); paintRoads((tx - tx0) * S, (ty - ty0) * S); done(); };
     im.onerror = () => { console.warn("aerial tile failed", tx, ty); failOne(); };
     im.src = FAIL.includes("aerial") ? "__fail__.jpg" : `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${Z}/${tx}/${ty}.jpg`;
   }
@@ -654,43 +726,100 @@ function buildStreets(scene) {
   const side = new Buf();
   // 車道の端（縁石）は h＋0.8−歩道の幅。建物がそれより手前にある所は、建物の 0.6m 手前を車道の端にする
   const curb = (e, p, sd) => Math.min(e[3] + 0.8 - (SIDEWALK[e[3]] || 3), eW(e, p, sd) - 0.6);
-  D.edges.forEach(e => {
+  D.edges.forEach((e, ei) => {
     const [a, b, nm, h] = e; if (h < 6) return; const [x1, y1] = pos[a], [x2, y2] = pos[b], L = Math.hypot(x2 - x1, y2 - y1) || 1;
     const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e);
-    for (let p = 0; p < k; p++) for (const sd of [1, -1]) { const o1 = curb(e, p, sd), o2 = eW(e, p, sd), t0 = p * L / k, t1 = (p + 1) * L / k;
+    for (let p = 0; p < k; p++) for (const sd of [1, -1]) { if (twin(ei) * sd > 0) continue;   // 上下線の間（中央）には歩道を描かない
+      const o1 = curb(e, p, sd), o2 = eW(e, p, sd), t0 = p * L / k, t1 = (p + 1) * L / k;
       const P = (t, o) => [x1 + ux * t + nx * o * sd, y1 + uy * t + ny * o * sd], q = [P(t0, o1), P(t1, o1), P(t1, o2), P(t0, o2)];
       const V = j => [q[j][0], 0.035, -q[j][1]], Uv = j => [q[j][0] / 8, q[j][1] / 8];
       side.tri(V(0), V(1), V(2), [0, 1, 0], Uv(0), Uv(1), Uv(2)); side.tri(V(0), V(2), V(3), [0, 1, 0], Uv(0), Uv(2), Uv(3)); }
   });
   STREET_MATS.push(new THREE.MeshLambertMaterial({map: asphaltTex(), side: THREE.DoubleSide, depthFunc: THREE.LessDepth}), new THREE.MeshLambertMaterial({map: pavingTex(), color: 0xa9abb4, side: THREE.DoubleSide, depthFunc: THREE.LessDepth}));
   scene.add(road.mesh(STREET_MATS[0])); scene.add(walk.mesh(STREET_MATS[1])); scene.add(side.mesh(STREET_MATS[1]));
-  // 大通りの白線：中央の破線と、両端の実線
-  const dash = new Buf(), edge = new Buf();
-  D.edges.forEach(e => {
-    const [a, b, nm, h] = e; if (h < 6) return;
-    const [x1, y1] = pos[a], [x2, y2] = pos[b]; const L = Math.hypot(x2 - x1, y2 - y1) || 1; if (L < 6) return;
+  // v6.7：路面の表示（OSM の道の形に沿って）
+  //  大通り（片側 6m 以上）：中央線（4車線以上は黄色の実線、2車線は白の破線）、車線の境の白の破線（車線の数は車道の幅÷3.25m）、
+  //  車道の端の実線、交差点の各方向に横断歩道と停止線。細い通り（片側 3〜4.5m）：両端の路側帯の白線
+  //  線は交差点の中には引かない（交差する道の幅＋横断歩道の分だけ手前で止める）
+  const inc = pos.map(() => []);
+  D.edges.forEach((e, i) => { if (e[3] > 1) { inc[e[0]].push(i); inc[e[1]].push(i); } });
+  const endW = (e, end) => end === 0 ? Math.max(eW(e, 0, 1), eW(e, 0, -1)) : Math.max(eW(e, eK(e) - 1, 1), eW(e, eK(e) - 1, -1));
+  // 点 n で、辺 i 以外の道のいちばん広い片側の幅（交差点でなければ 0）
+  const crossW = (n, i) => { if (inc[n].length < 3) return 0; let m = 0; for (const j of inc[n]) if (j !== i) { const f = D.edges[j]; m = Math.max(m, endW(f, f[0] === n ? 0 : 1)); } return m; };
+  const isX = (n, i) => inc[n].length >= 3 && inc[n].some(j => j !== i && D.edges[j][3] >= 3);
+  const dash = new Buf(), edge = new Buf(), yel = new Buf(), cw = new Buf(), stop = new Buf();
+  const laneN = cwh => Math.max(1, Math.round(cwh / 3.25));
+  const cwSpots = [];
+  D.edges.forEach((e, i) => {
+    const [a, b, nm, h] = e; if (h < 3) return;
+    const [x1, y1] = pos[a], [x2, y2] = pos[b]; const L = Math.hypot(x2 - x1, y2 - y1) || 1; if (L < 4) return;
     const ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux, k = eK(e);
-    const strip = (buf, off, wd, vrep, s0, s1) => { const p = t => [x1 + ux * t + nx * off, y1 + uy * t + ny * off];
+    const strip = (buf, off, wd, vrep, s0, s1) => { if (s1 - s0 < 0.3) return; const p = t => [x1 + ux * t + nx * off, y1 + uy * t + ny * off];
       const A = p(s0), Bp = p(s1), Q = [[A[0] + nx * wd, A[1] + ny * wd], [A[0] - nx * wd, A[1] - ny * wd], [Bp[0] - nx * wd, Bp[1] - ny * wd], [Bp[0] + nx * wd, Bp[1] + ny * wd]];
       const V = j => [Q[j][0], 0.045, -Q[j][1]], ev = (s1 - s0) / vrep;
       buf.tri(V(0), V(2), V(1), [0, 1, 0], [0, 0], [1, ev], [1, 0]); buf.tri(V(0), V(3), V(2), [0, 1, 0], [0, 0], [0, ev], [1, ev]); };
-    strip(dash, 0, 0.08, 6, 3, L - 3);
-    // 両端の実線は縁石の 0.4m 内側（区切りごと）
-    for (let p = 0; p < k; p++) { const s0 = Math.max(3, p * L / k), s1 = Math.min(L - 3, (p + 1) * L / k); if (s1 - s0 < 0.2) continue;
-      strip(edge, curb(e, p, 1) - 0.4, 0.08, 1, s0, s1); strip(edge, -(curb(e, p, -1) - 0.4), 0.08, 1, s0, s1); }
+    // 両端で止める位置：交差点なら、交差する道の幅＋1m（大通りは横断歩道 4m と停止線の分も）
+    const xa = isX(a, i), xb = isX(b, i), big = h >= 6;
+    const cut0 = xa ? crossW(a, i) + (big ? 6.5 : 1) : 0, cut1 = xb ? crossW(b, i) + (big ? 6.5 : 1) : 0;
+    const s0 = cut0, s1 = L - cut1; if (!big && s1 - s0 < 1) return;
+    if (!big) {   // 細い通り：路側帯の白線（車道の端から 0.5m 内側。幅 2.5m 未満の所は引かない）
+      for (let p = 0; p < k; p++) { const t0 = Math.max(s0, p * L / k), t1 = Math.min(s1, (p + 1) * L / k);
+        for (const sd of [1, -1]) { const o = eW(e, p, sd) - 0.5; if (o >= 1.25) strip(edge, sd * o, 0.06, 1, t0, t1); } }
+      return;
+    }
+    // 上下線が別々の道（烏丸通）：中央（相方との間）に黄色の線を1本ずつ（2本で1組）、外側だけ車道の端の線、その間を車線に分ける
+    const tw = twin(i), sIn = Math.sign(tw), half = Math.abs(tw) / 2;
+    if (tw) for (let p = 0; p < k; p++) { const t0 = Math.max(s0, p * L / k), t1 = Math.min(s1, (p + 1) * L / k); if (t1 - t0 < 0.3) continue;
+      const co = curb(e, p, -sIn) - 0.4, w = co + half - 0.12, n = laneN(w);
+      strip(edge, -sIn * co, 0.08, 1, t0, t1); strip(yel, sIn * (half - 0.12), 0.06, 1, t0, t1);
+      for (let q = 1; q < n; q++) strip(dash, sIn * (half - 0.12 - w * q / n), 0.07, 8, t0, t1);
+    }
+    // 車道の片側の幅（区切りごと）
+    if (!tw) for (let p = 0; p < k; p++) { const t0 = Math.max(s0, p * L / k), t1 = Math.min(s1, (p + 1) * L / k); if (t1 - t0 < 0.3) continue;
+      const cl = curb(e, p, 1), cr = curb(e, p, -1);
+      strip(edge, cl - 0.4, 0.08, 1, t0, t1); strip(edge, -(cr - 0.4), 0.08, 1, t0, t1);
+      const nl = laneN(cl - 0.4), nr = laneN(cr - 0.4);
+      if (nl + nr >= 4) { strip(yel, 0.12, 0.06, 1, t0, t1); strip(yel, -0.12, 0.06, 1, t0, t1); }   // 4車線以上：黄色の実線（2本）
+      else strip(dash, 0, 0.08, 6, t0, t1);                                                       // 2車線：白の破線
+      for (let q = 1; q < nl; q++) strip(dash, (cl - 0.4) * q / nl, 0.07, 8, t0, t1);
+      for (let q = 1; q < nr; q++) strip(dash, -(cr - 0.4) * q / nr, 0.07, 8, t0, t1);
+    }
+    // 交差点の横断歩道（帯の幅 4m）と停止線。日本は左側通行なので、交差点へ向かう車線は進む向きの左側
+    for (const [n, xx, sgn, p] of [[a, xa, 1, 0], [b, xb, -1, k - 1]]) {
+      if (!xx) continue;
+      const tc = n === a ? crossW(a, i) + 2.5 : L - crossW(b, i) - 2.5;
+      if (tc < 0 || tc > L) continue;
+      // 横断歩道の中心と半分の幅。上下線が別々なら、その車道（中央から外側の縁石まで）だけ
+      const co = tw ? curb(e, p, -sIn) : 0, c0 = tw ? sIn * (half - co) / 2 : 0, hw = tw ? (half + co) / 2 : Math.max(curb(e, p, 1), curb(e, p, -1));
+      cwSpots.push([x1 + ux * tc + nx * c0, y1 + uy * tc + ny * c0, Math.atan2(uy, ux), hw]);
+      // 停止線：横断歩道の 1.5m 手前。2方向の道は中央線から、交差点へ向かう側（始点 a へ向かう車線は辺の右側＝負）の車道の端まで。
+      // 上下線が別々の道は、その車道が交差点へ向かう端にだけ、車道の幅いっぱいに引く（相方が左にある辺は、始点 a へ向かって進む）
+      let o0, o1;
+      if (tw) { if ((sIn > 0) !== (n === a)) continue; o0 = sIn * (half - 0.3); o1 = -sIn * (co - 0.4); }
+      else { const sd = sgn > 0 ? -1 : 1; o0 = sd * 0.2; o1 = sd * (curb(e, p, sd) - 0.4); }
+      const ts = tc + sgn * 3.5, sx = x1 + ux * ts, sy = y1 + uy * ts;
+      const R = [[-0.25, o0], [0.25, o0], [0.25, o1], [-0.25, o1]].map(([d, o]) => [sx + ux * d + nx * o, sy + uy * d + ny * o]);
+      const V = j => [R[j][0], 0.046, -R[j][1]];
+      stop.tri(V(0), V(1), V(2), [0, 1, 0], [0, 0], [0, 0], [0, 0]); stop.tri(V(0), V(2), V(3), [0, 1, 0], [0, 0], [0, 0], [0, 0]);
+    }
   });
   scene.add(dash.mesh(new THREE.MeshBasicMaterial({map: dashTex(), transparent: true, depthWrite: false})));
   scene.add(edge.mesh(new THREE.MeshBasicMaterial({color: 0xe8e8e2})));
-  // 横断歩道
-  const cw = new Buf();
-  for (const [x, y, ang, h] of D.cross) {
-    const ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux, hw = h, dd = 2.2;
+  scene.add(yel.mesh(new THREE.MeshBasicMaterial({color: 0xe0a92c})));
+  scene.add(stop.mesh(new THREE.MeshBasicMaterial({color: 0xe8e8e2})));
+  // 横断歩道：OSM の横断歩道（data.json の cross）と、上の交差点の横断歩道（近くに OSM のものがあれば出さない）
+  const all = D.cross.map(c => [c[0], c[1], c[2], c[3], 2.2]);
+  // 同じ向きの OSM の横断歩道が 12m 以内にあれば、それを使う（二重にしない）
+  for (const [x, y, ang, hw] of cwSpots) if (!D.cross.some(c => Math.hypot(c[0] - x, c[1] - y) < 12 && Math.abs(Math.sin(c[2] - ang)) < 0.4)) all.push([x, y, ang, hw, 2.0]);
+  for (const [x, y, ang, h, dd] of all) {
+    const ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux, hw = h;
     const Q = [[x - ux * dd + nx * hw, y - uy * dd + ny * hw], [x - ux * dd - nx * hw, y - uy * dd - ny * hw], [x + ux * dd - nx * hw, y + uy * dd - ny * hw], [x + ux * dd + nx * hw, y + uy * dd + ny * hw]];
     const V = k => [Q[k][0], 0.05, -Q[k][1]], r = hw * 2 / 1.6;
     cw.tri(V(0), V(2), V(1), [0, 1, 0], [r, 0], [0, 1], [0, 0]); cw.tri(V(0), V(3), V(2), [0, 1, 0], [r, 0], [r, 1], [0, 1]);
   }
   const st = stripeTex(); st.wrapS = THREE.RepeatWrapping;
   scene.add(cw.mesh(new THREE.MeshBasicMaterial({map: st, transparent: true, depthWrite: false})));
+  console.log("crosswalks", all.length, "(OSM", D.cross.length + ")");
   // 電柱と電線（細い道）
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const pole = inst(new THREE.CylinderGeometry(0.13, 0.17, 10, 6), new THREE.MeshLambertMaterial({color: 0x8a867c}), D.poles.length);
@@ -1019,7 +1148,7 @@ function buildWorld() {
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }, TEX_ON});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -1527,6 +1656,7 @@ function hud() {
 }
 
 let last = performance.now();
+let DEVCAM = null;   // 確認用（localhost の __dev().setCam だけが使う）：{x, y, yaw（度）, pitch（度）, h} に視点を固定し、ゲームを止める
 let plT = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1536,7 +1666,7 @@ function frame(now) {
   const dt = Math.min(0.25, raw);
   if (!ren) return;
   if (game && paused) { /* 一時停止中：ゲームは進めず、絵だけ描く */ }
-  else if (game) {
+  else if (game && !DEVCAM) {
     INP = inputVec(Math.max(t0, now - dt * 1000), now);
     const n = Math.max(1, Math.ceil(dt / 0.05 - 1e-6));
     for (let i = 0; i < n; i++) step(dt / n);
@@ -1565,7 +1695,9 @@ function frame(now) {
     for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
     hud();
   } else { const t = now / 9000; cam.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); cam.lookAt(0, 0, 0); }
-  if (now - plT > 400) { plT = now; game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
+  if (DEVCAM) { const c = DEVCAM, yw = c.yaw * Math.PI / 180, pt = (c.pitch || 0) * Math.PI / 180, h = c.h || 1.6;
+    cam.position.set(c.x, h, -c.y); cam.lookAt(c.x + Math.cos(yw) * Math.cos(pt), h + Math.sin(pt), -(c.y + Math.sin(yw) * Math.cos(pt))); }
+  if (now - plT > 400) { plT = now; DEVCAM ? plateauUpdate(DEVCAM.x, DEVCAM.y) : game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
   SKY.position.copy(cam.position);
   ren.render(scene, cam);
 }
