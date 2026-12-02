@@ -220,7 +220,10 @@ def main():
         st = o["st"] or max(1, round(H / 3.3))
         fh = min(4.5, max(2.8, H / st)) if H > 0 else 3.3    # 1階ぶんの高さ
         shop_ok = wallg in (0, 5, 8) and o["use"] in COMMERCIAL and H > SHOP_H + 1.5 and wallg != 8
-        meta = {"H": H, "fh": fh, "col": col, "lit": lit, "roof": roofc}
+        # v6.9：モルタルの壁（7）は、記録の階数ではなく高さから階を数える（約3.2m で1階）。以前は「1階建て・高さ 7.5m」の建物が
+        # 1階 4.5m 扱いになり、間口 3m に小窓1つで「窓が1つしかない箱」に見えていた（C10 のスタートの左手など）
+        fh7 = min(3.6, max(2.6, H / max(1, st, round(H / 3.2)))) if H > 0 else 3.0
+        meta = {"H": H, "fh": fh, "fh7": fh7, "col": col, "lit": lit, "roof": roofc}
         key = (math.floor(cx / CHUNK), math.floor(cy / CHUNK))
         ch = chunks.setdefault(key, [[] for _ in range(NG)])
         stat["bldg"] += 1
@@ -259,15 +262,15 @@ def main():
                 h = (-n[1], n[0]); hl = math.hypot(*h) or 1; h = (h[0] / hl, h[1] / hl)
                 if g in (0, 1, 2, 5, 6, 7, 8):   # 壁：u は水平方向、v は高さ
                     # 1タイル：ビル＝窓4列×4階（8m）、マンション＝2戸×4階（8m）、町家＝間口3m、寺社＝4m、店先＝4軒（12m）、
-                    # 今どきの家＝窓1つ×1階（3m）、目印の建物＝縦長の窓4列×4階（10m）
-                    us = {0: 8.0, 1: 3.0, 2: 4.0, 5: 8.0, 6: 12.0, 7: 3.0, 8: 10.0}[g]
+                    # 今どきの家＝窓1つ×1階（v6.9 から間口 2.4m）、目印の建物＝縦長の窓4列×4階（10m）
+                    us = {0: 8.0, 1: 3.0, 2: 4.0, 5: 8.0, 6: 12.0, 7: 2.4, 8: 10.0}[g]
                     u0 = math.floor(min(p[0] * h[0] + p[1] * h[1] for p in (a, b, c)) / us)
                     for p in (a, b, c):
                         u = (p[0] * h[0] + p[1] * h[1]) / us - u0
                         if g == 1: v = min(p[2] / max(H, 3.0), 1.0)
                         elif g == 2: v = p[2] / 3.4
                         elif g == 6: v = min(p[2] / SHOP_H, 1.0)
-                        elif g == 7: v = p[2] / m["fh"]
+                        elif g == 7: v = p[2] / m["fh7"]
                         else: v = p[2] / (m["fh"] * 4)
                         uv += [round(u * 64), round(v * 64)]
                 else:                # 屋根：上から見た座標

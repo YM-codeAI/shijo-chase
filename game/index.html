@@ -32,7 +32,8 @@ h1 b{color:var(--sky);font-weight:400}
 .howto{margin-top:18px;max-width:640px;font-size:14px;opacity:.9}.howto span{display:block;margin-top:4px}.howto summary{cursor:pointer;min-height:32px}
 .credit{margin-top:18px;font-size:13px;opacity:.65;max-width:640px}
 .credit a{color:inherit}
-.btn{font:400 18px "Dela Gothic One";padding:14px 28px;border:0;cursor:pointer;background:var(--paper);color:var(--ink);clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);min-height:52px}
+/* v6.9：斜めの端で最後の字が欠けないよう、右の余白を広くし、斜めの幅を 16px までにする（以前は幅の 6%） */
+.btn{font:400 18px "Dela Gothic One";padding:14px 36px 14px 28px;border:0;cursor:pointer;background:var(--paper);color:var(--ink);clip-path:polygon(min(6%,16px) 0,100% 0,calc(100% - min(6%,16px)) 100%,0 100%);min-height:52px}
 .btn.alt{background:var(--sky)}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
@@ -93,7 +94,7 @@ h1 b{color:var(--sky);font-weight:400}
 .ttl b{display:block;color:var(--sky);font-weight:400}
 .kari{display:inline-block;align-self:flex-start;margin:10px 0 28px;background:var(--shu);color:#fff;font:400 14px "Dela Gothic One";padding:4px 16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
 .tmenu{display:grid;gap:12px;max-width:420px}
-.tmenu .btn{text-align:left;font-size:22px;padding:16px 30px;transition:transform .15s,background .15s}
+.tmenu .btn{text-align:left;font-size:22px;padding:16px 38px 16px 30px;transition:transform .15s,background .15s}
 .tmenu .btn:hover,.tmenu .btn:focus-visible{transform:translateX(12px);background:var(--sky);outline:none}
 .set{display:grid;gap:16px;max-width:560px;margin:8px 0 22px}
 .set .row2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -103,7 +104,9 @@ h1 b{color:var(--sky);font-weight:400}
 .vol{flex:1 1 180px;max-width:300px;height:32px;accent-color:var(--sky);cursor:pointer}
 .set output{font:400 15px "Dela Gothic One";min-width:2.5em}
 /* v6.8：背の低い画面（iPhone の Safari の表示部分・横向き）でも、タイトル画面の下の出典まで1画面に収める */
-@media(max-height:720px){.ttl{font-size:clamp(40px,min(12vw,9.5vh),104px)}.kari{margin:6px 0 14px}.tmenu{gap:8px}.tmenu .btn{padding:11px 30px;min-height:44px;font-size:20px}#title .credit{margin-top:12px;font-size:12px;line-height:1.4}}
+@media(max-height:720px){.ttl{font-size:clamp(40px,min(12vw,9.5vh),104px)}.kari{margin:6px 0 14px}.tmenu{gap:8px}.tmenu .btn{padding:11px 38px 11px 30px;min-height:44px;font-size:20px}#title .credit{margin-top:12px;font-size:12px;line-height:1.4}}
+/* v6.9：横向きのスマホなど、さらに背の低い画面（高さ 480px 以下）でも出典まで1画面に収める（ボタンを横に並べる） */
+@media(max-height:480px){.ttl{font-size:clamp(30px,10vh,64px)}.kari{margin:2px 0 8px;font-size:12px}.tmenu{grid-template-columns:repeat(3,auto);max-width:none;justify-content:start}.tmenu .btn{padding:8px 30px 8px 22px;min-height:40px;font-size:17px}#title .credit{margin-top:8px;font-size:11px;line-height:1.35;max-width:none}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 /* v6.6：Dela Gothic One は字の幅が広く、漢字とかなが隣の字に接して見える（「選ぶ」「館へ」など）ので、字の間を少し空ける */
 h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#stamLbl,.card .id,.set output,#pauseBtn{letter-spacing:.07em}
@@ -138,7 +141,7 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari" id="kari">仮タイトル・試作 v6.8</span>
+  <span class="kari" id="kari">仮タイトル・試作 v6.9</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -361,14 +364,15 @@ function machiyaPatch(mat) {
   };
   return mat;
 }
-// 今どきの低い家・町家の側面：モルタルの壁に小さな窓（1タイル＝3m×1階）
+// 今どきの低い家・町家の側面：モルタルの壁に窓（1タイル＝間口 2.4m×1階。v6.8 までは 3m に小窓）
 function houseTex() {
   const draw = mask => (g, W, H) => {
     g.fillStyle = mask ? "#000" : "#d4cfc4"; g.fillRect(0, 0, W, H);
     if (!mask) { for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(60,50,40,${Math.random() * 0.06})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
       g.fillStyle = "#b8b2a6"; g.fillRect(0, H - 8, W, 8); }
-    if (mask) { g.fillStyle = "#fff"; g.fillRect(40, 32, 50, 46); return; }
-    g.fillStyle = "#2a3040"; g.fillRect(38, 30, 54, 50); g.fillStyle = "#8a8a86"; g.fillRect(38, 30, 54, 3); g.fillRect(64, 30, 2, 50);
+    // v6.9：窓を大きくした（以前は 54×50 の小窓で、壁が「窓の無い箱」に見えた）。1タイル＝間口 2.4m×1階（約3.2m）
+    if (mask) { g.fillStyle = "#fff"; g.fillRect(24, 26, 80, 52); return; }
+    g.fillStyle = "#2a3040"; g.fillRect(22, 24, 84, 56); g.fillStyle = "#8a8a86"; g.fillRect(22, 24, 84, 3); g.fillRect(63, 24, 2, 56); g.fillStyle = "#a9a49a"; g.fillRect(18, 80, 92, 5);
   };
   return {map: canvasTex(128, 128, draw(false), true), glow: canvasTex(128, 128, draw(true), true)};
 }
@@ -1114,7 +1118,7 @@ function buildWorld() {
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, goalLeft, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -1578,9 +1582,10 @@ function step(dt) {
 }
 
 // ゴールまでの残りの道のり（いまいる道の両端のうち近い方を経由）
+// v6.9：いまいる道がコースの網につながらない道（重なった帯で選ばれることがある）だと Infinity になっていたので、そのときは最寄りの点から測る
 function goalLeft(g) {
   const p = [g.x, g.y];
-  if (g.road >= 0) { const [a, b] = D.edges[g.road]; return Math.min(g.dG[a] + dist(p, pos[a]), g.dG[b] + dist(p, pos[b])); }
+  if (g.road >= 0) { const [a, b] = D.edges[g.road], v = Math.min(g.dG[a] + dist(p, pos[a]), g.dG[b] + dist(p, pos[b])); if (isFinite(v)) return v; }
   const n = nearestNode(g.x, g.y); return g.dG[n] + dist(p, pos[n]);
 }
 function end(kind) {
@@ -1660,9 +1665,11 @@ let plT = -1e9;
 function frame(now) {
   requestAnimationFrame(frame);
   // v6.3：コマの間隔が長い（5〜10fps）ときは、0.05 秒ずつに分けて進める（以前は 0.05 秒で打ち切っていたので、遅い環境では
-  // ゲームがゆっくりになっていた）。0.25 秒より空いたら（タブが裏だった等）その分は止まっていたことにする
+  // ゲームがゆっくりになっていた）。1 秒より空いたら（タブが裏だった等）その分は止まっていたことにする（v6.9 で 0.25→1 秒）
   const t0 = last, raw = Math.max(0, (now - last) / 1000); last = now;
-  const dt = Math.min(0.25, raw);
+  // v6.9：打ち切りを 0.25→1 秒に。1〜3fps しか出ない環境（クラウドのブラウザなど）でも、ゲームの時間と入力（キーを押していた時間）を
+  // 取りこぼさない（以前は 1コマ 1秒なら 0.25秒分しか進まず、その前に押して離したキーは数えられなかった）。タブが裏に回ったときは一時停止する
+  const dt = Math.min(1, raw);
   if (!ren) return;
   if (game && paused) { /* 一時停止中：ゲームは進めず、絵だけ描く */ }
   else if (game && !DEVCAM) {
