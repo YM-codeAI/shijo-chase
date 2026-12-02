@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>四条烏丸チェイス 試作</title>
+<title>ジオチェイサー ～烏丸四条編～</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -35,6 +35,7 @@ h1 b{color:var(--sky);font-weight:400}
 /* v6.9：斜めの端で最後の字が欠けないよう、右の余白を広くし、斜めの幅を 16px までにする（以前は幅の 6%） */
 .btn{font:400 18px "Dela Gothic One";padding:14px 36px 14px 28px;border:0;cursor:pointer;background:var(--paper);color:var(--ink);clip-path:polygon(min(6%,16px) 0,100% 0,calc(100% - min(6%,16px)) 100%,0 100%);min-height:52px}
 .btn.alt{background:var(--sky)}
+#again{padding-right:48px}  /* v6.10：「もう一度」の「度」が斜めの端で欠けていた（右の余白 36→48px） */
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
 /* 上の札・状態・効果を1本の列に積む（札が折り返しても下の表示と重ならない） */
@@ -92,7 +93,9 @@ h1 b{color:var(--sky);font-weight:400}
 #title{justify-content:flex-start}
 .ttl{font:400 clamp(44px,12vw,104px)/1.1 "Dela Gothic One";margin:0;text-shadow:0 6px 0 rgba(0,0,0,.35)}
 .ttl b{display:block;color:var(--sky);font-weight:400}
-.kari{display:inline-block;align-self:flex-start;margin:10px 0 28px;background:var(--shu);color:#fff;font:400 14px "Dela Gothic One";padding:4px 16px;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
+/* v6.10：タイトルは「ジオチェイサー」、その下に「～烏丸四条編～」。版の表示は札をやめ、出典と同じくらいの小さな文字にする */
+.ttl-sub{font:400 clamp(18px,4.6vw,34px)/1.2 "Dela Gothic One";color:var(--sky);margin:6px 0 0;letter-spacing:.07em;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.kari{display:block;align-self:flex-start;margin:8px 0 24px;font-size:13px;opacity:.65}
 .tmenu{display:grid;gap:12px;max-width:420px}
 .tmenu .btn{text-align:left;font-size:22px;padding:16px 38px 16px 30px;transition:transform .15s,background .15s}
 .tmenu .btn:hover,.tmenu .btn:focus-visible{transform:translateX(12px);background:var(--sky);outline:none}
@@ -104,12 +107,12 @@ h1 b{color:var(--sky);font-weight:400}
 .vol{flex:1 1 180px;max-width:300px;height:32px;accent-color:var(--sky);cursor:pointer}
 .set output{font:400 15px "Dela Gothic One";min-width:2.5em}
 /* v6.8：背の低い画面（iPhone の Safari の表示部分・横向き）でも、タイトル画面の下の出典まで1画面に収める */
-@media(max-height:720px){.ttl{font-size:clamp(40px,min(12vw,9.5vh),104px)}.kari{margin:6px 0 14px}.tmenu{gap:8px}.tmenu .btn{padding:11px 38px 11px 30px;min-height:44px;font-size:20px}#title .credit{margin-top:12px;font-size:12px;line-height:1.4}}
+@media(max-height:720px){.ttl{font-size:clamp(40px,min(12vw,9.5vh),104px)}.ttl-sub{font-size:clamp(16px,min(4.6vw,3.6vh),30px)}.kari{margin:4px 0 12px;font-size:12px}.tmenu{gap:8px}.tmenu .btn{padding:11px 38px 11px 30px;min-height:44px;font-size:20px}#title .credit{margin-top:12px;font-size:12px;line-height:1.4}}
 /* v6.9：横向きのスマホなど、さらに背の低い画面（高さ 480px 以下）でも出典まで1画面に収める（ボタンを横に並べる） */
-@media(max-height:480px){.ttl{font-size:clamp(30px,10vh,64px)}.kari{margin:2px 0 8px;font-size:12px}.tmenu{grid-template-columns:repeat(3,auto);max-width:none;justify-content:start}.tmenu .btn{padding:8px 30px 8px 22px;min-height:40px;font-size:17px}#title .credit{margin-top:8px;font-size:11px;line-height:1.35;max-width:none}}
+@media(max-height:480px){.ttl{font-size:clamp(30px,10vh,64px)}.ttl-sub{font-size:clamp(14px,4vh,22px);margin-top:2px}.kari{margin:2px 0 6px;font-size:11px}.tmenu{grid-template-columns:repeat(3,auto);max-width:none;justify-content:start}.tmenu .btn{padding:8px 30px 8px 22px;min-height:40px;font-size:17px}#title .credit{margin-top:8px;font-size:11px;line-height:1.35;max-width:none}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 /* v6.6：Dela Gothic One は字の幅が広く、漢字とかなが隣の字に接して見える（「選ぶ」「館へ」など）ので、字の間を少し空ける */
-h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#stamLbl,.card .id,.set output,#pauseBtn{letter-spacing:.07em}
+h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#stamLbl,.card .id,.set output,#pauseBtn{letter-spacing:.07em}
 </style>
 </head>
 <body>
@@ -140,8 +143,9 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
 </div>
 
 <section class="screen on" id="title">
-  <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari" id="kari">仮タイトル・試作 v6.9</span>
+  <h1 class="ttl">ジオ<b>チェイサー</b></h1>
+  <p class="ttl-sub">～烏丸四条編～</p>
+  <span class="kari" id="kari">試作 v6.10</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
