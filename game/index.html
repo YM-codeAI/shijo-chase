@@ -56,6 +56,7 @@ h1 b{color:var(--sky);font-weight:400}
 #map{position:absolute;right:12px;top:calc(max(10px,env(safe-area-inset-top)) + 56px);width:132px;height:132px;border:2px solid var(--paper);border-radius:50%;background:rgba(6,12,36,.75)}
 #stick{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(244,246,251,.6);background:rgba(10,18,48,.35);display:none;transform:translate(-50%,-50%)}
 #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(58,214,255,.85)}
+#audioHint{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + env(safe-area-inset-bottom));z-index:31;pointer-events:none;background:rgba(10,18,48,.8);border:1px solid rgba(244,246,251,.5);border-radius:14px;padding:3px 14px;font-size:13px;white-space:nowrap}
 #touchHint{display:none;position:absolute;left:0;right:0;bottom:calc(160px + env(safe-area-inset-bottom));text-align:center;font-size:13px;opacity:.8;text-shadow:0 1px 3px #000}
 /* v6.6：中央の大きな文字は画面の幅に収める（1行ずつ、はみ出す行があれば文字を縮める。flash()） */
 #msg{position:fixed;left:16px;right:16px;top:36%;transform:translateY(-50%);text-align:center;font:400 clamp(24px,6vw,44px)/1.25 "Dela Gothic One";text-shadow:0 3px 0 var(--ink);z-index:11;pointer-events:none;opacity:0;transition:opacity .3s}
@@ -101,6 +102,8 @@ h1 b{color:var(--sky);font-weight:400}
 .backbtn{margin-bottom:16px;align-self:flex-start}
 .vol{flex:1 1 180px;max-width:300px;height:32px;accent-color:var(--sky);cursor:pointer}
 .set output{font:400 15px "Dela Gothic One";min-width:2.5em}
+/* v6.8：背の低い画面（iPhone の Safari の表示部分・横向き）でも、タイトル画面の下の出典まで1画面に収める */
+@media(max-height:720px){.ttl{font-size:clamp(40px,min(12vw,9.5vh),104px)}.kari{margin:6px 0 14px}.tmenu{gap:8px}.tmenu .btn{padding:11px 30px;min-height:44px;font-size:20px}#title .credit{margin-top:12px;font-size:12px;line-height:1.4}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 /* v6.6：Dela Gothic One は字の幅が広く、漢字とかなが隣の字に接して見える（「選ぶ」「館へ」など）ので、字の間を少し空ける */
 h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#stamLbl,.card .id,.set output,#pauseBtn{letter-spacing:.07em}
@@ -124,6 +127,7 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
   <canvas id="map" width="264" height="264"></canvas>
 </div>
 <div id="msg"></div>
+<div id="audioHint" role="status">♪ タップで音を再開</div>
 <div id="pause" role="dialog" aria-modal="true" aria-label="一時停止">
   <h1>一時停止</h1>
   <button class="btn alt" id="pResume">続ける</button>
@@ -134,7 +138,7 @@ h1,.ttl,.btn,.tog,.lv,.kari,#msg,#res .big,#resScore,#time,#state,#fx span,#dash
 
 <section class="screen on" id="title">
   <h1 class="ttl">四条烏丸<b>チェイス</b></h1>
-  <span class="kari">仮タイトル・試作 v6.7</span>
+  <span class="kari" id="kari">仮タイトル・試作 v6.8</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -214,13 +218,16 @@ if (SAVED_ITEMS === false) itemsOn = false;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dist = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
 const SCREENS = ["title", "settings", "howto", "menu", "res"];
+// v6.8：版の表示。本番（shijo-chase.pages.dev）以外の Cloudflare Pages（プレビュー）では「・プレビュー」、手元では「・ローカル」を付ける
+{ const h = location.hostname, k = $("kari");
+  if (/\.shijo-chase\.pages\.dev$/.test(h)) k.textContent += "・プレビュー"; else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h)) k.textContent += "・ローカル"; }
 function renderBest() {
   let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
   document.querySelectorAll(".card[data-id]").forEach(b => { let el = b.querySelector(".best"); const r = best[b.dataset.id];
     if (!el) { el = document.createElement("span"); el.className = "best"; b.children[1].appendChild(el); }
     el.textContent = r ? `自己ベスト ${Number(r.score).toLocaleString()} 点` : ""; });
 }
-function show(id) { SCREENS.forEach(k => $(k).classList.toggle("on", k === id)); $("hud").style.display = id ? "none" : "block"; }
+function show(id) { SCREENS.forEach(k => { $(k).classList.toggle("on", k === id); if (k === id) $(k).scrollTop = 0; }); $("hud").style.display = id ? "none" : "block"; }
 let saved = {}; try { saved = JSON.parse(localStorage.getItem("shijo-chase-settings") || "{}"); } catch (_) {}
 function save() { try { localStorage.setItem("shijo-chase-settings", JSON.stringify({items: itemsOn, bgm: AU.bgm, sfx: AU.sfxOn, bgmVol: AU.bgmVol, sfxVol: AU.sfxVol})); } catch (_) {} }
 const heading = (a, b) => Math.atan2(pos[b][1]-pos[a][1], pos[b][0]-pos[a][0]);
@@ -1164,9 +1171,40 @@ function plate(lines, bg, fg, w) {
 const AU = {ctx: null, sfxOn: saved.sfx !== false, bgm: saved.bgm !== false, bgmVol: saved.bgmVol ?? 70, sfxVol: saved.sfxVol ?? 80,
   master: null, music: null, sfx: null, rev: null, step: 0, next: 0, timer: 0, tension: 0, mood: 0, drone: null, sec: "calm", nb: null};
 const sfxGain = () => AU.sfxOn ? 0.9 * AU.sfxVol / 100 : 0, bgmGain = () => 0.6 * AU.bgmVol / 100;
+// v6.8：iPhone で音が鳴ったり鳴らなかったりする対策
+// - AudioContext はページ全体で1つ。作るのも resume するのも、タップ・クリック・キーの処理の中で、その場で（await を挟まずに）行う
+// - 最初の操作で、無音の短い音を1回鳴らして音を使える状態にし、使える iOS では audioSession を "playback" にする（サイレント中でも鳴る）
+// - 画面に戻ったとき（visibilitychange・pageshow）と操作のたびに、止まって（suspended / interrupted）いれば resume する。
+//   戻らないうちは「タップで音を再開」を出す。BGM は running になってから鳴り始める（sched() は running のときだけ刻む）
+let unlocked = false;
+function audioResume() {
+  const C = AU.ctx; if (!C || C.state === "running" || C.state === "closed") return;
+  try { const p = C.resume(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+}
+function audioUnlock() {   // タップ・クリック・キーの処理の中から呼ぶ
+  if (!AU.ctx) audioStart();
+  if (!AU.ctx) return;
+  if (!unlocked) {
+    unlocked = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}
+  }
+  if (AU.ctx.state !== "running") {
+    audioResume();
+    try { const C = AU.ctx, b = C.createBuffer(1, 1, C.sampleRate), s = C.createBufferSource(); s.buffer = b; s.connect(C.destination); s.start(0); } catch (_) {}
+  }
+  audioHint();
+}
+function audioHint() {
+  const el = $("audioHint"); if (!el) return;
+  el.style.display = AU.ctx && AU.ctx.state !== "running" && !document.hidden && (AU.bgm || AU.sfxOn) ? "block" : "none";
+}
+["pointerup", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, audioUnlock, true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) audioResume(); audioHint(); });
+addEventListener("pageshow", () => { audioResume(); audioHint(); });
 function audioStart() {
   if (!AU.ctx) { try {
     const C = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    C.onstatechange = () => { if (C.state === "running") AU.next = Math.max(AU.next, C.currentTime + 0.05); audioHint(); };
     AU.master = C.createGain(); AU.master.gain.value = 0.75; AU.master.connect(C.destination);
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(AU.master);
     AU.music = C.createGain(); AU.music.gain.value = bgmGain(); AU.music.connect(comp);
@@ -1176,7 +1214,7 @@ function audioStart() {
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
     AU.rev = C.createConvolver(); AU.rev.buffer = ir; const rg = C.createGain(); rg.gain.value = 0.5; AU.rev.connect(rg).connect(AU.music);
   } catch (_) { AU.ctx = null; return; } }
-  if (AU.ctx.state === "suspended") AU.ctx.resume().catch(() => {});
+  audioResume();
   if (!AU.timer) { AU.next = AU.ctx.currentTime + 0.1; AU.timer = setInterval(sched, 25); }
 }
 // v6.5：音の部品は、音が鳴る状態（running）のときだけ作る。止まったまま（画面に触れる前など）作ると、時計が進まず消えないまま溜まる
@@ -1563,9 +1601,11 @@ function end(kind) {
   parts.push([`逃げ切り ×${g.escapes}`, g.escapes * 300], ["小判・千両箱", g.coinPts]);
   const raw = parts.reduce((a, [, v]) => a + v, 0), score = Math.round(raw * mult);
   const key = g.c.id; let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
-  const prev = best[key] ? best[key].score : 0, isBest = score > prev;
+  // v6.8：前の記録が無いときは「初めての記録」とし、0点でも記録する（以前は「自己ベスト 0 点」と出て、別の端末・別のページ（本番とプレビュー）の
+  // 記録と比べて「360点→0点に変わった」ように見えた。自己ベストは端末とページごとに記憶される）
+  const had = !!best[key], prev = had ? best[key].score : 0, isBest = !had || score > prev;
   if (isBest) { best[key] = {score, date: new Date().toISOString().slice(0, 10)}; try { localStorage.setItem("shijo-chase-best", JSON.stringify(best)); } catch (_) {} }
-  $("resScore").innerHTML = `<span class="sc"><b>${score.toLocaleString()}</b> 点</span>${isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
+  $("resScore").innerHTML = `<span class="sc"><b>${score.toLocaleString()}</b> 点</span>${!had ? '<span class="newbest">初めての記録</span>' : isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
   const rows = [...parts.map(([a, v]) => [a, `${v.toLocaleString()} 点`]), ["倍率", `×${mult.toFixed(2)}（難しさ${itemsOn ? "" : "・アイテムなし"}）`],
     ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["ゴールまでの残り", kind === "clear" ? "0m" : `道のりで約${Math.round(goalLeft(g) / 10) * 10}m`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`]];
   $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
@@ -1662,7 +1702,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-const setBgm = on => { AU.bgm = on; save(); $("mute").innerHTML = `♪<span class="bw"> BGM</span> ${on ? "オン" : "オフ"}`; $("bgmOn").setAttribute("aria-pressed", on); $("bgmOff").setAttribute("aria-pressed", !on); if (on) { audioStart(); if (game && !game.done) droneOn(); } else droneOff(); };
+const setBgm = on => { AU.bgm = on; save(); $("mute").innerHTML = `♪<span class="bw"> BGM</span> ${on ? "オン" : "オフ"}`; $("bgmOn").setAttribute("aria-pressed", on); $("bgmOff").setAttribute("aria-pressed", !on); if (on) { if (AU.ctx) audioStart(); if (game && !game.done) droneOn(); } else droneOff(); audioHint(); };   // v6.8：ページを開いたとき（タップの前）には AudioContext を作らない
 $("mute").onclick = () => setBgm(!AU.bgm); $("bgmOn").onclick = () => setBgm(true); $("bgmOff").onclick = () => setBgm(false);
 // ---- 一時停止（v6.6）：右上の「Ⅱ」、PC は Esc（マウスで見回している間は、Esc で見回しが解除されたときに開く） ----
 function setPause(on) {
@@ -1697,7 +1737,7 @@ $("back").onclick = () => { game = null; show("menu"); };
 $("toTitle").onclick = () => { game = null; show("title"); };
 $("goPlay").onclick = () => show("menu"); $("goSet").onclick = () => show("settings"); $("goHow").onclick = () => show("howto");
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => show(b.dataset.back));
-const setSfx = on => { AU.sfxOn = on; if (AU.sfx) AU.sfx.gain.value = sfxGain(); $("sfxOn").setAttribute("aria-pressed", on); $("sfxOff").setAttribute("aria-pressed", !on); save(); };
+const setSfx = on => { AU.sfxOn = on; if (AU.sfx) AU.sfx.gain.value = sfxGain(); audioHint(); $("sfxOn").setAttribute("aria-pressed", on); $("sfxOff").setAttribute("aria-pressed", !on); save(); };
 $("sfxOn").onclick = () => setSfx(true); $("sfxOff").onclick = () => setSfx(false);
 setBgm(AU.bgm); setSfx(AU.sfxOn);
 // 音量のスライダー（0〜100）。効果音は動かすと足音を1つ鳴らして確かめられる

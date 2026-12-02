@@ -24,7 +24,7 @@ SRC, DATA, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 REAL = sys.argv[4] if len(sys.argv) > 4 else None
 DROPF = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_drop.json")
 DROP = set(json.load(open(DROPF, encoding="utf-8"))["drop"]) if os.path.exists(DROPF) else set()
-# v6.7 試作（tex-trial）：PLATEAU の写真から取り出した建物ごとの壁・屋根の色（sim/plateau_color.py）。無ければ今までの色
+# v6.7 試作 → v6.8 で本番：PLATEAU の写真から取り出した建物ごとの壁・屋根の色（sim/plateau_color.py）。無ければ今までの色
 COLF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plateau_colors.json")
 COLORS = json.load(open(COLF, encoding="utf-8"))["colors"] if os.path.exists(COLF) else {}
 NG = 9
@@ -120,6 +120,21 @@ def clip_z(P, z, keep_below):
 def rng_for(gid):
     return random.Random(int(hashlib.md5(gid.encode()).hexdigest()[:8], 16))
 
+def temple_hall(o, H):
+    """v6.8：寺社の境内（OSM）にある建物のうち、寺社の外観（木の壁・窓なし）にするのは、瓦の傾いた屋根が主のお堂だけ。
+    境内の平らな屋根の箱・高い建物・店や住宅（社務所・本殿の覆い屋・境内のビル）は、ふつうの外壁と窓にする
+    （C10 のスタートわきの本殿の覆い屋や、境内の5階建ての店が、窓の無い茶色の箱で「未完成」に見えたため）"""
+    if H > 16 or o["use"] in ("401", "403", "404", "411", "412", "413", "414"): return False
+    sl = fl = 0.0
+    for raw in o["R"] + o["W"]:
+        Q = clean([(p[0], p[1], p[2]) for p in raw])
+        if len(Q) < 3: continue
+        nw = newell(Q); a = 0.5 * math.sqrt(sum(v * v for v in nw)); n = norm(nw)
+        if n[2] > 0.3:
+            if n[2] < 0.985: sl += a
+            else: fl += a
+    return sl >= 40 and sl >= 0.6 * (sl + fl)
+
 def look(o, temple, H, rnd, lmk=None):
     """外壁の種類と、色味（rgb 0〜255）・屋根の明るさ・窓明かりの割合（0〜255）を決める"""
     use, st = o["use"], o["st"] or 0
@@ -190,7 +205,7 @@ def main():
         cx = sum(q[0] for q in P) / len(P); cy = sum(q[1] for q in P) / len(P)
         if not (X0 <= cx <= X1 and Y0 <= cy <= Y1): continue
         H = o["h"] or max(q[2] for p in o["W"] + o["R"] for q in p)
-        temple = any(inpoly(cx, cy, t) for t in temples)
+        temple = any(inpoly(cx, cy, t) for t in temples) and temple_hall(o, H)
         lmk = next((k for k, poly in lm_poly if inpoly(cx, cy, poly)), None)
         if not lmk and lm_pt and o["F"]:
             lmk = next((k for k, x, y in lm_pt if abs(x - cx) < 60 and abs(y - cy) < 60 and any(inpoly(x, y, f) for f in o["F"])), None)
