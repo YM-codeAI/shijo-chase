@@ -4,6 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ジオチェイサー ～烏丸四条編～</title>
+<meta name="description" content="京都・四条烏丸の実在の街を、鬼から逃げながら目的地へ走るブラウザゲーム">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ジオチェイサー">
+<meta property="og:title" content="ジオチェイサー ～烏丸四条編～">
+<meta property="og:description" content="京都・四条烏丸の実在の街を、鬼から逃げながら目的地へ走るブラウザゲーム">
+<meta property="og:url" content="https://shijo-chase.pages.dev/">
+<meta property="og:image" content="https://shijo-chase.pages.dev/ogp.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="夜の四条烏丸の街並みと「ジオチェイサー ～烏丸四条編～」の文字">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ジオチェイサー ～烏丸四条編～">
+<meta name="twitter:description" content="京都・四条烏丸の実在の街を、鬼から逃げながら目的地へ走るブラウザゲーム">
+<meta name="twitter:image" content="https://shijo-chase.pages.dev/ogp.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -37,6 +52,9 @@ h1 b{color:var(--sky);font-weight:400}
 .btn.alt{background:var(--sky)}
 #again{padding-right:48px}  /* v6.10：「もう一度」の「度」が斜めの端で欠けていた（右の余白 36→48px） */
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+/* v6.12：結果の共有（Xで投稿・シェア／結果をコピー） */
+.row.share{margin-top:12px;align-items:center}
+#shareMsg{font-size:14px;opacity:0;transition:opacity .2s}#shareMsg.on{opacity:.9}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
 /* 上の札・状態・効果を1本の列に積む（札が折り返しても下の表示と重ならない） */
 #topcol{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
@@ -69,10 +87,10 @@ h1 b{color:var(--sky);font-weight:400}
 .card .best{display:block;font-size:12px;color:#7a5a00;font-weight:800}
 #res dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;max-width:420px}#res dt{opacity:.7}#res dd{margin:0;font-weight:800}
 @media(pointer:coarse){#touchHint{display:block}}
-#stam{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom));width:min(46vw,260px);height:14px;background:rgba(10,18,48,.7);border:2px solid var(--paper);transform:skewX(-14deg)}
+#stam{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:min(46vw,260px);height:14px;background:rgba(10,18,48,.7);border:2px solid var(--paper);transform:skewX(-14deg)}
 #stamFill{height:100%;width:100%;background:var(--sky);transition:background .2s}
 #stam.low #stamFill{background:var(--shu)}
-#stamLbl{position:absolute;left:12px;bottom:calc(38px + env(safe-area-inset-bottom));font:400 13px "Dela Gothic One";text-shadow:0 1px 3px #000}
+#stamLbl{position:absolute;left:calc(20px + env(safe-area-inset-left));bottom:calc(38px + env(safe-area-inset-bottom));font:400 13px "Dela Gothic One";text-shadow:0 1px 3px #000}
 #fx{padding-left:2px;display:flex;gap:6px;flex-wrap:wrap}
 #fx:empty{display:none}
 #fx span{background:var(--sky);color:var(--ink);font:400 13px "Dela Gothic One";padding:3px 12px;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%)}
@@ -145,7 +163,7 @@ h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#s
 <section class="screen on" id="title">
   <h1 class="ttl">ジオ<b>チェイサー</b></h1>
   <p class="ttl-sub">～烏丸四条編～</p>
-  <span class="kari" id="kari">v6.11</span>
+  <span class="kari" id="kari">v6.12</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -197,6 +215,7 @@ h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#s
   <div id="resScore"></div>
   <dl id="resDl"></dl>
   <div class="row"><button class="btn alt" id="again">もう一度</button><button class="btn" id="back">コース選択へ</button><button class="btn" id="toTitle">タイトルへ</button></div>
+  <div class="row share"><button class="btn" id="shareX">Xで投稿</button><button class="btn" id="shareGo">結果をコピー</button><span id="shareMsg" role="status" aria-live="polite"></span></div>
 </section>
 
 <div id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:99;font:12px monospace;color:#fff;background:rgba(160,0,0,.85);white-space:pre-wrap;display:none;padding:6px"></div>
@@ -1617,6 +1636,11 @@ function end(kind) {
   $("resScore").innerHTML = `<span class="sc"><b>${score.toLocaleString()}</b> 点</span>${!had ? '<span class="newbest">初めての記録</span>' : isBest ? '<span class="newbest">自己ベスト更新！</span>' : `<span class="prevbest">自己ベスト ${prev.toLocaleString()} 点</span>`}`;
   const rows = [...parts.map(([a, v]) => [a, `${v.toLocaleString()} 点`]), ["倍率", `×${mult.toFixed(2)}（難しさ${itemsOn ? "" : "・アイテムなし"}）`],
     ["経過時間", mm(g.t)], ["走った距離", `${Math.round(g.dist)}m（最短 約${g.c.L0}m）`], ["ゴールまでの残り", kind === "clear" ? "0m" : `道のりで約${Math.round(goalLeft(g) / 10) * 10}m`], ["鬼に見つかった回数", `${g.seen}回`], ["鬼の数", `${g.onis.length}体`]];
+  // v6.12：共有する文（クリア／捕まった／時間切れ）
+  const gl = Math.round(goalLeft(g) / 10) * 10, head = `ジオチェイサー～烏丸四条編～`;
+  shareText = kind === "clear" ? `${head}で【${g.c.goal}】まで逃げ切った！残り${mm(Math.max(0, LIMIT - g.t))}／${score.toLocaleString()}点 #ジオチェイサー`
+    : `${head}、【${g.c.goal}】まであと${gl}mで${kind === "caught" ? "鬼に捕まった" : "時間切れ"}…／走った距離${Math.round(g.dist)}m #ジオチェイサー`;
+  $("shareMsg").classList.remove("on");
   $("resDl").innerHTML = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("");
   renderBest();
   droneOff();
@@ -1746,6 +1770,29 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && gam
 $("again").onclick = () => start(game.c.id);
 $("back").onclick = () => { game = null; show("menu"); };
 $("toTitle").onclick = () => { game = null; show("title"); };
+// v6.12：結果の共有。ゲームの状態には触らない（結果画面は game.done なので一時停止も開かない）。音の解除は document の capture で先に動く
+let shareText = "", shareMsgT = 0;
+const SHARE_URL = "https://shijo-chase.pages.dev/";
+const canShare = !!navigator.share && matchMedia("(pointer:coarse)").matches;   // スマホ（指で操作する端末）で、共有の画面が使えるときだけ
+$("shareGo").textContent = canShare ? "シェア" : "結果をコピー";
+function shareNote(t) { const m = $("shareMsg"); m.textContent = t; m.classList.add("on"); clearTimeout(shareMsgT); shareMsgT = setTimeout(() => m.classList.remove("on"), 2000); }
+async function copyText(t) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return true; } } catch (_) {}
+  try { const a = document.createElement("textarea"); a.value = t; a.setAttribute("readonly", ""); a.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.appendChild(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok; } catch (_) { return false; }
+}
+$("shareX").onclick = () => {
+  const u = `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(SHARE_URL)}`;
+  window.open(u, "_blank", "noopener");
+};
+$("shareGo").onclick = async () => {
+  if (canShare) {
+    try { await navigator.share({title: "ジオチェイサー ～烏丸四条編～", text: shareText, url: SHARE_URL}); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }   // やめたときは何もしない。それ以外の失敗はコピーにする
+  }
+  shareNote(await copyText(`${shareText}
+${SHARE_URL}`) ? "コピーしました" : "コピーできませんでした");
+};
 $("goPlay").onclick = () => show("menu"); $("goSet").onclick = () => show("settings"); $("goHow").onclick = () => show("howto");
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => show(b.dataset.back));
 const setSfx = on => { AU.sfxOn = on; if (AU.sfx) AU.sfx.gain.value = sfxGain(); audioHint(); $("sfxOn").setAttribute("aria-pressed", on); $("sfxOff").setAttribute("aria-pressed", !on); save(); };
