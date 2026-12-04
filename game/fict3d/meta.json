@@ -1,0 +1,25 @@
+{
+ "lmScale": 1.5009749563116777,
+ "pages": 1,
+ "horizon": [
+  0.6508931517601013,
+  0.6896270513534546,
+  0.7675089836120605
+ ],
+ "exposure": 0.0,
+ "tilePad": 0.03125,
+ "objects": 24,
+ "triangles": 916093,
+ "sizes": {
+  "atlas_pc.jpg": 3991491,
+  "atlas_sp.jpg": 873742,
+  "lm0_pc.jpg": 2989217,
+  "lm0_sp.jpg": 982732,
+  "signs_pc.jpg": 2237941,
+  "signs_sp.jpg": 713859,
+  "sky_pc.jpg": 67931,
+  "sky_sp.jpg": 19287,
+  "city.glb": 10680240,
+  "wires.json": 89563
+ }
+}
