@@ -246,6 +246,10 @@ html,body{background:#0d0809}
 <script>
 {
 const $ = id => document.getElementById(id);
+// v6.14 試作：?map=fict で架空の街（game/fict.js）。?seed= で建物の並びが変わる。?fx=1 で足音・環境音・頭の揺れ（架空の街では最初からオン、?fx=0 で切る）
+const QS = new URLSearchParams(location.search), FICT = QS.get("map") === "fict", FX = FICT ? QS.get("fx") !== "0" : QS.get("fx") === "1";
+const SEED = Math.max(1, parseInt(QS.get("seed") || "1234", 10) || 1234), IS_PC = !matchMedia("(pointer:coarse)").matches;
+let FICTW = null;
 const LV = {C10:["e","やさしい"],C02:["n","ふつう"],C08:["n","ふつう"],C07:["h","むずかしい"]};
 const ORDER = ["C10","C02","C08","C07"];
 // 速さ：走る 7.5m/s、全力 9.5m/s。鬼は模擬プレイと同じ比率で速くした
@@ -267,7 +271,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const dist = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
 const SCREENS = ["title", "settings", "howto", "menu", "res"];
 // v6.8：版の表示。本番（shijo-chase.pages.dev）以外の Cloudflare Pages（プレビュー）では「・プレビュー」、手元では「・ローカル」を付ける
-{ const h = location.hostname, k = $("kari");
+{ const h = location.hostname, k = $("kari"); if (FICT) k.textContent = `架空の街の試作 v6.14（seed ${SEED}）`;
   if (/\.shijo-chase\.pages\.dev$/.test(h)) k.textContent += "・プレビュー"; else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h)) k.textContent += "・ローカル"; }
 function renderBest() {
   let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
@@ -281,9 +285,16 @@ function save() { try { localStorage.setItem("shijo-chase-settings", JSON.string
 const heading = (a, b) => Math.atan2(pos[b][1]-pos[a][1], pos[b][0]-pos[a][0]);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-fetch("data.json").then(r => r.json()).then(d => { D = d; init(); }).catch(err => { console.error(err); $("list").innerHTML = "<p>データを読み込めませんでした。ページを開き直してください。</p>"; });
+(FICT ? loadFict() : fetch("data.json").then(r => r.json())).then(d => { D = d; init(); }).catch(err => { console.error(err); $("list").innerHTML = "<p>データを読み込めませんでした。ページを開き直してください。</p>"; });
 
+// 架空の街：fict.js を読み、字体を待ってから（看板の文字を描くため）道のデータを作る
+function loadFict() {
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "fict.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); })
+    .then(() => Promise.race([Promise.all([document.fonts.load('800 40px "M PLUS 1p"'), document.fonts.load('500 40px "M PLUS 1p"')]), new Promise(r => setTimeout(r, 2500))]))
+    .then(() => FICT_CITY.data(SEED));
+}
 function init() {
+  if (FICT) { ORDER.splice(0, ORDER.length, "F1"); LV.F1 = ["n", "架空の街"]; MULT.F1 = 1.0; }
   pos = D.nodes; adj = pos.map(() => []);
   D.edges.forEach(([a, b, nm, h]) => { const L = Math.hypot(pos[a][0]-pos[b][0], pos[a][1]-pos[b][1]); adj[a].push({to:b, L, nm, h}); adj[b].push({to:a, L, nm, h}); });
   // 歩ける範囲（道の帯）と最寄りの交差点を引くための格子
@@ -298,7 +309,7 @@ function init() {
     for (let i = 0; i < pos.length; i++) LIVE[i] = seen[i] === best ? 1 : 0; }
   pos.forEach(([x, y], i) => { if (!LIVE[i]) return; const kk = key(x, y); if (!ngrid.has(kk)) ngrid.set(kk, []); ngrid.get(kk).push(i); });
   const cs = ORDER.map(id => D.courses.find(c => c.id === id)).filter(Boolean);
-  $("list").innerHTML = `<button class="card rnd" data-id="RND"><span class="id">??</span><span><span class="g">ランダム</span><br><span class="m">${new Set(D.pool.map(p => p[0])).size}か所のゴールから毎回ちがうコース</span></span><span class="lv n">運しだい</span></button>` + cs.map(c => `<button class="card" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span><span><span class="g">${esc(c.goal)}へ行け</span><br><span class="m">最短 約${esc(c.L0)}m</span></span><span class="lv ${LV[c.id][0]}">${LV[c.id][1]}</span></button>`).join("");
+  $("list").innerHTML = (FICT ? "" : `<button class="card rnd" data-id="RND"><span class="id">??</span><span><span class="g">ランダム</span><br><span class="m">${new Set(D.pool.map(p => p[0])).size}か所のゴールから毎回ちがうコース</span></span><span class="lv n">運しだい</span></button>`) + cs.map(c => `<button class="card" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span><span><span class="g">${esc(c.goal)}へ行け</span><br><span class="m">最短 約${esc(c.L0)}m</span></span><span class="lv ${LV[c.id][0]}">${LV[c.id][1]}</span></button>`).join("");
   $("list").querySelectorAll(".card").forEach(b => b.onclick = () => start(b.dataset.id));
   renderBest();
   const setItems = on => { itemsOn = on; $("itemOn").setAttribute("aria-pressed", on); $("itemOff").setAttribute("aria-pressed", !on); save(); };
@@ -1156,6 +1167,8 @@ function buildWorld() {
   const moon = new THREE.DirectionalLight(0xc8d4ff, 0.5); moon.position.set(-80, 120, 40); scene.add(moon);
   const safe = (n, f) => { try { const t0 = performance.now(); f(); console.log(n, Math.round(performance.now() - t0) + "ms"); } catch (err) { window.__dbg && __dbg(n + ": " + err.message); } };
   safe("sky", () => buildSky(scene));
+  if (FICT) { safe("fict", () => { FICTW = FICT_CITY.build({scene, ren, cam, D, maxAni: MAXANI, quality: QS.get("q") ? +QS.get("q") : IS_PC ? 2 : 1, bloom: IS_PC && QS.get("bloom") !== "0"}); }); }
+  else {
   // 下地の地面：航空写真が読めない環境でものっぺりしないよう、暗い舗装の模様を敷いておく（写真が読めればその下に隠れる）
   const gtex = asphaltTex(); gtex.repeat.set(3000 / 12, 3000 / 12);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({map: gtex, color: 0x8a8c96}));
@@ -1164,12 +1177,13 @@ function buildWorld() {
   safe("streets", () => buildStreets(scene));
   plateauStart(() => safe("city", () => scene.add(buildCity())));
   safe("real", () => loadReal());
+  }
   // 鬼（最大6体ぶんを用意して出し入れする。v6.13 で 4→6）
   for (let i = 0; i < ONI_MAX; i++) { const m = makeOni(); m.visible = false; scene.add(m); oniMeshes.push(m); }
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, goalLeft, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({fict: FICTW, scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, goalLeft, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -1219,7 +1233,7 @@ function randomCourse() {
   }
   return null;
 }
-function resize() { if (!ren) return; ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+function resize() { if (!ren) return; ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (FICTW) FICTW.resize(); }
 
 function plate(lines, bg, fg, w) {
   const c = document.createElement("canvas"); c.width = 512; c.height = 64 + lines.length * 72;
@@ -1336,6 +1350,54 @@ const hat = (t, vol) => noiseHit(t, 0.03, vol, "highpass", 7000, AU.music, "shor
 function koto(f, t, vol) { chip(f, t, 0.18, 0.25, vol * 0.5, AU.sfx); chip(f * 2, t + 0.02, 0.12, 0.125, vol * 0.25, AU.sfx); }
 function droneOn() { if (!AU.ctx || AU.drone) return; AU.drone = true; AU.mood = 0; AU.step = 0; AU.next = Math.max(AU.next, AU.ctx.currentTime + 0.05); }
 function droneOff() { AU.drone = null; }
+// ---- v6.14：動きと音（?fx=1、架空の街では最初から）。AudioContext は今のものを使い回す（新しく作らない） ----
+// 頭の揺れ：歩幅ごとに上下（1歩に1回）と左右（2歩に1回）。足音はかかとが着く瞬間に鳴らす（歩きと走りで間隔と強さを変える）
+function fxBob(g, dt) {
+  const run = g.dashing, stride = run ? 1.9 : 1.4, amp = Math.min(1, g.v / VRUN) * (run ? 0.05 : 0.03), ph0 = g.fxPh || 0;
+  g.fxPh = ph0 + g.v * dt / stride * Math.PI;
+  if (g.v > 0.8 && Math.floor(g.fxPh / Math.PI) > Math.floor(ph0 / Math.PI)) fxStep(run);
+  g.fxA = (g.fxA || 0) + (amp - (g.fxA || 0)) * Math.min(1, dt * 6);
+  return {y: (Math.abs(Math.sin(g.fxPh)) - 0.6) * g.fxA * 1.6, x: Math.sin(g.fxPh) * g.fxA * 0.5};
+}
+function fxStep(run) {
+  if (!live()) return; const t = AU.ctx.currentTime, k = 0.85 + Math.random() * 0.3;
+  noiseHit(t, run ? 0.09 : 0.07, (run ? 0.42 : 0.26) * k, "lowpass", run ? 520 : 420, AU.sfx);          // かかとの低い音
+  noiseHit(t + 0.012, 0.03, (run ? 0.07 : 0.045) * k, "highpass", 3200, AU.sfx);                       // 靴底のこすれ
+  if (FICT) noiseHit(t + 0.02, 0.08, (run ? 0.07 : 0.04) * k, "bandpass", 4200, AU.sfx);              // 濡れた路面のしぶき
+}
+// 環境音：街のざわめき（ずっと）、遠くの車の通過（ときどき、左右に流れる）、歩行者信号の誘導音（交差点に近いほど大きい）
+const AMB = {hum: null, g: null, next: 0, chirp: 0};
+function fxAmbient(on) {
+  if (!AU.ctx || !live()) return;
+  const C = AU.ctx, t = C.currentTime;
+  if (!on) { if (AMB.hum) { AMB.g.gain.setTargetAtTime(0, t, 0.2); const s = AMB.hum; setTimeout(() => { try { s.stop(); } catch (_) {} }, 1500); AMB.hum = null; } return; }
+  if (!AMB.hum) { try {
+    const s = C.createBufferSource(); s.buffer = noiseBuf("long"); s.loop = true;
+    const lp = C.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380; const bp = C.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1100; bp.Q.value = 0.6;
+    const g1 = C.createGain(); g1.gain.value = 0; const gb = C.createGain(); gb.gain.value = 0.2;
+    s.connect(lp).connect(g1); s.connect(bp).connect(gb).connect(g1); g1.connect(AU.sfx); s.start(); g1.gain.setTargetAtTime(FICT ? 0.09 : 0.06, t, 0.8);
+    AMB.hum = s; AMB.g = g1; AMB.next = t + 2; } catch (_) { return; } }
+  if (t > AMB.next) { AMB.next = t + 4 + Math.random() * 9; fxCar(t); }
+  const g = game, src = FICT ? D.fict.signals : D.cross; let dm = 1e9;
+  for (const c of src) { const d = Math.hypot(c[0] - g.x, c[1] - g.y); if (d < dm) dm = d; }
+  const vol = Math.max(0, 1 - dm / 45), green = (t % 40) < 18;   // 40秒ごとに18秒だけ青（誘導音が鳴る）
+  if (vol > 0.02 && green && t > AMB.chirp) { AMB.chirp = t + 1.0; fxPiyo(t + 0.02, vol); fxPiyo(t + 0.17, vol); }
+}
+function fxCar(t) {
+  try { const C = AU.ctx, s = C.createBufferSource(); s.buffer = noiseBuf("long"); s.loop = true; const dur = 3 + Math.random() * 2.5;
+    const bp = C.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.7; bp.frequency.setValueAtTime(420, t); bp.frequency.linearRampToValueAtTime(230, t + dur);
+    const lp = C.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; const g = C.createGain(), v = 0.04 + Math.random() * 0.05;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(bp).connect(lp).connect(g);
+    if (C.createStereoPanner) { const p = C.createStereoPanner(), dir = Math.random() < 0.5 ? -1 : 1; p.pan.setValueAtTime(-dir * 0.9, t); p.pan.linearRampToValueAtTime(dir * 0.9, t + dur); g.connect(p).connect(AU.sfx); } else g.connect(AU.sfx);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.1); } catch (_) {}
+}
+function fxPiyo(t, vol) {
+  try { const C = AU.ctx, o = C.createOscillator(), g = C.createGain(); o.type = "sine";
+    o.frequency.setValueAtTime(2300, t); o.frequency.linearRampToValueAtTime(3300, t + 0.035); o.frequency.linearRampToValueAtTime(2500, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * vol + 0.0002, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g).connect(AU.sfx); o.start(t); o.stop(t + 0.1); } catch (_) {}
+}
 // v6.13：見つかったときの鬼の咆哮（のこぎり波の音程を下げた唸り＋低いノイズ）。外部の音源は使わない
 function roar() {
   if (!live()) return;
@@ -1596,7 +1658,7 @@ function step(dt) {
       else if ((r = onRoad(g.x, g.y + dy)) >= 0) g.y += dy;
     }
     if (r >= 0) g.road = r; else g.v *= 0.5;   // 動けなかったら惰性を切る
-    if (moving && g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }
+    if (!FX && moving && g.t - g.myStep > (dash ? 0.2 : 0.3)) { g.myStep = g.t; thump(0.05, 150); }   // ?fx=1 のときは fxBob() の足音に替える
   }
   // 走った距離：このコマで実際に動いた分を足す（どの操作・どの処理で動いても数える）
   { const m = Math.hypot(g.x - g.px, g.y - g.py); if (m < 20) g.dist += m; g.px = g.x; g.py = g.y; }
@@ -1762,12 +1824,14 @@ function frame(now) {
     KPAST = KPAST.filter(k => k[2] > now);
     const g = game, sp = Math.min(1.2, g.v / VDASH);
     if (INP.turn) g.yaw += INP.turn * 2.4 * dt;
-    const bob = Math.sin(g.t * 13) * 0.09 * sp;
+    let bob = Math.sin(g.t * 13) * 0.09 * sp, sway = 0;
+    if (FX) { const b = fxBob(g, dt); bob = b.y; sway = b.x; }   // v6.14：歩幅に合わせた控えめな揺れと足音
     cam.fov += ((72 + sp * 14) - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix();
     $("speed").style.opacity = Math.max(0, sp - 0.6) * 2.2;
     const sk = (g.shake = Math.max(0, (g.shake || 0) - dt)) * 0.5, jx = (Math.random() - 0.5) * sk, jy = (Math.random() - 0.5) * sk;   // v6.13：見つかったときの揺れ
-    cam.position.set(g.x + jx, 1.6 + bob + jy, -g.y);
-    cam.lookAt(g.x + jx + Math.cos(g.yaw) * Math.cos(g.pitch), 1.6 + bob + jy + Math.sin(g.pitch), -(g.y + Math.sin(g.yaw) * Math.cos(g.pitch)));
+    const swx = Math.sin(g.yaw) * sway, swy = -Math.cos(g.yaw) * sway;
+    cam.position.set(g.x + jx + swx, 1.6 + bob + jy, -(g.y + swy));
+    cam.lookAt(g.x + jx + swx + Math.cos(g.yaw) * Math.cos(g.pitch), 1.6 + bob + jy + Math.sin(g.pitch), -(g.y + swy + Math.sin(g.yaw) * Math.cos(g.pitch)));
     oniMeshes.forEach((m, i) => { const o = g.onis[i]; m.visible = !!o; if (!o) return;
       const op = where(o), oy = o.free ? Math.atan2(g.y - op[1], g.x - op[0]) : o.b != null ? heading(o.a, o.b) : 0;
       m.position.set(op[0], 0, -op[1]); m.rotation.y = oy + Math.PI / 2;
@@ -1787,9 +1851,10 @@ function frame(now) {
   } else { const t = now / 9000; cam.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); cam.lookAt(0, 0, 0); }
   if (DEVCAM) { const c = DEVCAM, yw = c.yaw * Math.PI / 180, pt = (c.pitch || 0) * Math.PI / 180, h = c.h || 1.6;
     cam.position.set(c.x, h, -c.y); cam.lookAt(c.x + Math.cos(yw) * Math.cos(pt), h + Math.sin(pt), -(c.y + Math.sin(yw) * Math.cos(pt))); }
-  if (now - plT > 400) { plT = now; DEVCAM ? plateauUpdate(DEVCAM.x, DEVCAM.y) : game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
+  if (FX) fxAmbient(!!(game && !paused && !game.done && !DEVCAM));
+  if (!FICT && now - plT > 400) { plT = now; DEVCAM ? plateauUpdate(DEVCAM.x, DEVCAM.y) : game ? plateauUpdate(game.x, game.y) : plateauUpdate(0, 0); }
   SKY.position.copy(cam.position);
-  ren.render(scene, cam);
+  if (FICTW) FICTW.render(); else ren.render(scene, cam);
 }
 requestAnimationFrame(frame);
 
