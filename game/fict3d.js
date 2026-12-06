@@ -39,8 +39,10 @@ void main(){
     vec3 env = R.y > 0.02 ? skyLin(R) : vec3(0.06, 0.06, 0.065);
     env = mix(env, vec3(0.08, 0.085, 0.09), smoothstep(0.35, 0.0, R.y) * 0.6);   // 低い所は向かいの建物が映る（暗く）
     float lum = dot(L, vec3(0.333)); c = vCol.rgb * L + env * fr * clamp(lum * 1.6, 0.25, 1.0);
-  } else {
+  } else if (id < 17.5) {
     c = toLin(texture(signs, vUv).rgb) * L;
+  } else {   // v6.18：照明（店の中の天井の灯り）。光の計算なしで色そのまま
+    c = vCol.rgb;
   }
   float f = smoothstep(fogNear, fogFar, vD);
   outColor = vec4(toSRGB(mix(c, fogLin, f)), 1.0);

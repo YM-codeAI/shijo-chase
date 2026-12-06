@@ -124,6 +124,143 @@ def fill_shop(cur=(0.42, 0.40, 0.36), mull=(0.62, 0.63, 0.62), door=True):
         if zb - za > 2.8: bar(C, W, ipar, s0, s1, za + 2.3, za + 2.36, -d, gz + 0.06, M, mull)
     return f
 
+def up_quad(V):
+    """上向き（法線が +z）になるように並べ替える"""
+    from citygen import fnormal
+    return V if fnormal(V)[2] > 0 else V[::-1]
+
+def fill_open(cat, wallc):
+    """v6.18：開いている店。ガラスを入れず、奥行き 2.6〜3.2m の店の中（奥の壁・床・棚・カウンター・天井の照明）を形で作る。
+    照明は焼き付けで光って店の中を照らし、ゲームでは光の計算なしで明るく描く（素材 light）。棚とカウンターは焼き付けで隠す（奥の壁の明るさを借りるため）"""
+    def f(C, W, o, ipar, d):
+        s0, s1, za, zb = o["s0"], o["s1"], o["z0"], o["z1"]; M = MI["metal"]; w = s1 - s0; out = tdir(W)
+        C.back(ipar, [W(s0, za, -d), W(s1, za, -d), W(s1, zb, -d), W(s0, zb, -d)], MI["mortar"], wallc)
+        i0 = len(C.faces)
+        # 床（タイル。床の明るさを借りる薄い面）
+        C.det(ipar, up_quad([W(s0 + 0.02, za + 0.004, -d + 0.02), W(s1 - 0.02, za + 0.004, -d + 0.02), W(s1 - 0.02, za + 0.004, -0.03), W(s0 + 0.02, za + 0.004, -0.03)]), MI["conc"], (0.72, 0.7, 0.64), 0.4)
+        # 奥の棚（品物の絵）。飲食はカウンターと後ろの酒棚、物販は棚を並べる
+        wood = C.pick([(0.55, 0.4, 0.26), (0.75, 0.62, 0.45), (0.3, 0.22, 0.16), (0.85, 0.85, 0.82)])
+        nb = max(1, int((w - 0.4) / 1.3)); bw = (w - 0.4) / nb; sh = min(zb - za - 0.6, 2.0)
+        for k in range(nb):
+            a = s0 + 0.2 + k * bw + 0.04; b = a + bw - 0.08
+            bar(C, W, ipar, a, b, za, za + sh, -d, -d + 0.42, MI["oldwood"], wood, front=False, sides="tlr")
+            sid = C.sign(192, 144, "goods", text=("b%d" if cat in ("food", "bar") else "g%d") % C.ri(0, 3))
+            C.signquad(sid, [W(a, za, -d + 0.42), W(b, za, -d + 0.42), W(b, za + sh, -d + 0.42), W(a, za + sh, -d + 0.42)], par=ipar, facing=out)
+        if cat in ("food", "bar"):
+            ca, cb = s0 + 0.3, s0 + 0.3 + min(2.4, w * 0.55); tc = -d * 0.45
+            bar(C, W, ipar, ca, cb, za, za + 1.0, tc - 0.5, tc, MI["oldwood"], wood)
+            bar(C, W, ipar, ca - 0.05, cb + 0.05, za + 1.0, za + 1.05, tc - 0.55, tc + 0.05, MI["oldwood"], tuple(v * 0.8 for v in wood))
+            for x in (ca + 0.3, ca + 0.9, ca + 1.5):   # 椅子
+                if x < cb - 0.2: C.cyl(W(x, za, tc + 0.35), W(x, za + 0.7, tc + 0.35), 0.15, 8, M, (0.3, 0.3, 0.3), 0.4, par=ipar)
+        else:
+            for k in range(max(1, int(w / 2.2))):   # 平台
+                x = s0 + 0.8 + k * 2.2
+                if x + 0.9 < s1 - 0.3: bar(C, W, ipar, x, x + 0.9, za, za + 0.8, -d * 0.6, -d * 0.6 + 0.7, MI["oldwood"], wood)
+        C.nobake.update(range(i0, len(C.faces)))
+        # 天井の照明（光る）
+        for t in (-d * 0.3, -d * 0.72):
+            n = max(1, int(w / 1.8))
+            for k in range(n):
+                x = s0 + (k + 0.5) * w / n
+                q = up_quad([W(x - 0.5, zb - 0.3, t - 0.12), W(x + 0.5, zb - 0.3, t - 0.12), W(x + 0.5, zb - 0.3, t + 0.12), W(x - 0.5, zb - 0.3, t + 0.12)])
+                C.det(ipar, q[::-1], MI["light"], (1.0, 0.94, 0.82), 0.1); C.det(ipar, q, MI["light"], (1.0, 0.94, 0.82), 0.1)   # 吊り下げ（上下とも光って天井も照らす）
+        # 表の枠（細い柱と鴨居）
+        for x in (s0, s1 - 0.06): bar(C, W, o["wpar"], x, x + 0.06, za, zb, -0.08, 0.0, M, (0.35, 0.35, 0.36), sides="lr")
+        bar(C, W, o["wpar"], s0, s1, zb - 0.1, zb, -0.08, 0.0, M, (0.35, 0.35, 0.36), sides="b")
+        if cat == "food" and C.chance(0.7):   # 暖簾
+            nw = min(w - 0.4, 2.6); a = s0 + (w - nw) / 2
+            sid = C.sign(256, 160, "noren", text=C.pick(["めし", "そば", "うどん", "酒", "やきとり", "中華", "甘味"]), bg=C.pick([(0.15, 0.2, 0.35), (0.12, 0.12, 0.12), (0.5, 0.2, 0.12), (0.85, 0.8, 0.7)]))
+            C.signquad(sid, [W(a, zb - 0.85, -0.12), W(a + nw, zb - 0.85, -0.12), W(a + nw, zb - 0.12, -0.12), W(a, zb - 0.12, -0.12)], par=o["wpar"], facing=out)
+    return f
+
+# ---------- 店先の小物（v6.18） ----------
+def aboard(C, p, n, cat):
+    """立て看板（A 型）。p：足元の中心、n：表の向き（道の方）"""
+    r = (-n[1], n[0], 0.0); M = MI["metal"]
+    title = C.pick({"food": ["本日のおすすめ", "日替わり定食", "ランチ", "生ビール"], "bar": ["営業中", "飲み放題", "生ビール"], "retail": ["営業中", "大売出し", "新入荷"], "svc": ["営業中", "受付中", "ご予約"]}.get(cat, ["営業中"]))
+    sid = C.sign(96, 144, "aboard", text=title, bg=C.pick([(0.1, 0.22, 0.15), (0.12, 0.12, 0.13), (0.3, 0.2, 0.12)]))
+    C.gbegin(math.atan2(n[1], n[0]))
+    for sg in (1, -1):
+        bot = (p[0] + n[0] * 0.24 * sg, p[1] + n[1] * 0.24 * sg, 0.0); top = (p[0] + n[0] * 0.04 * sg, p[1] + n[1] * 0.04 * sg, 0.92)
+        V = [add(bot, mul(r, -0.28)), add(bot, mul(r, 0.28)), add(top, mul(r, 0.28)), add(top, mul(r, -0.28))]
+        C.signquad(sid, V, facing=(n[0] * sg, n[1] * sg, 0.3))
+        inner = [add(v, (-n[0] * 0.012 * sg, -n[1] * 0.012 * sg, 0.0)) for v in V]
+        C.face(inner if sg < 0 else inner[::-1], M, (0.45, 0.42, 0.38), 0.5, None, None)
+    C.gend("mid")
+
+def nobori(C, p, along, text):
+    """のぼり（竿と縦長の旗。旗は通りの向きに読める）"""
+    M = MI["metal"]; col = {"営業中": (0.8, 0.1, 0.1), "ランチ": (0.95, 0.75, 0.1), "生ビール": (0.95, 0.85, 0.15), "焼きたて": (0.85, 0.45, 0.1), "大売出し": (0.8, 0.1, 0.1), "テイクアウト": (0.15, 0.45, 0.25), "やきとり": (0.12, 0.12, 0.12), "甘味処": (0.45, 0.2, 0.4)}[text]
+    sid = C.sign(64, 256, "nobori", text=text, bg=col)
+    C.gbegin(math.atan2(along[1], along[0]))
+    C.cyl((p[0], p[1], 0.0), (p[0], p[1], 2.5), 0.018, 6, M, (0.75, 0.75, 0.72), 0.4, own=False)
+    C.box((p[0], p[1], 0.0), 0.0, 0.3, 0.3, 0.12, MI["conc"], (0.5, 0.5, 0.48), 0.6)
+    n = (-along[1], along[0], 0.0)
+    for sg in (1, -1):
+        V = [(p[0] + along[0] * 0.02, p[1] + along[1] * 0.02, 0.6), (p[0] + along[0] * 0.47, p[1] + along[1] * 0.47, 0.6), (p[0] + along[0] * 0.47, p[1] + along[1] * 0.47, 2.4), (p[0] + along[0] * 0.02, p[1] + along[1] * 0.02, 2.4)]
+        V = [add(v, mul(n, 0.002 * sg)) for v in V]
+        C.signquad(sid, V, facing=mul(n, sg))
+    C.gend("mid")
+
+def crates(C, p, yaw):
+    """ビールケースの山（黄・赤・緑。中に瓶の頭）"""
+    col = C.pick([(0.9, 0.7, 0.08), (0.75, 0.1, 0.08), (0.12, 0.4, 0.2), (0.15, 0.25, 0.55)])
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    C.gbegin(yaw)
+    for k in range(C.ri(2, 5)):
+        dx = (k // 3) * 0.48; z = (k % 3) * 0.3
+        c = (p[0] + cs * dx, p[1] + sn * dx, z)
+        C.cbox(c, yaw, 0.46, 0.33, 0.29, 0.02, MI["metal"], col, 0.5)
+    C.gend("mid")
+
+def bin_(C, p):
+    C.gbegin(0.0)
+    col = C.pick([(0.35, 0.36, 0.38), (0.15, 0.3, 0.55), (0.25, 0.4, 0.25)])
+    C.cyl((p[0], p[1], 0.0), (p[0], p[1], 0.62), 0.2, 10, MI["metal"], col, 0.5, own=False, r2=0.22)
+    C.cyl((p[0], p[1], 0.62), (p[0], p[1], 0.68), 0.23, 10, MI["metal"], tuple(v * 0.7 for v in col), 0.5, own=False)
+    C.gend("mid")
+
+def ground_ac(C, p, n):
+    """地面に置いた室外機（ブロックの台の上）"""
+    yaw = math.atan2(n[1], n[0]) + math.pi / 2; r = (-n[1], n[0], 0.0)
+    C.gbegin(yaw)
+    C.box((p[0], p[1], 0.0), yaw, 0.8, 0.3, 0.1, MI["conc"], (0.6, 0.6, 0.58), 0.7)
+    C.cbox((p[0], p[1], 0.1), yaw, 0.8, 0.3, 0.6, 0.03, MI["metal"], (0.82, 0.82, 0.79), 0.5)
+    sid = C.sign(64, 48, "acfan")
+    c = (p[0] + n[0] * 0.151, p[1] + n[1] * 0.151, 0.0)
+    C.signquad(sid, [add(c, add(mul(r, -0.36), (0, 0, 0.15))), add(c, add(mul(r, 0.2), (0, 0, 0.15))), add(c, add(mul(r, 0.2), (0, 0, 0.65))), add(c, add(mul(r, -0.36), (0, 0, 0.65)))], facing=(n[0], n[1], 0.0))
+    C.gend("mid")
+
+def shopfront(C, W, L, cat, is_open):
+    """店先（歩道の建物寄り 0.3〜0.9m）に小物を置く：立て看板・植木鉢・のぼり・ビールケース・ゴミ箱・室外機"""
+    from street import pots
+    n = tdir(W); s = sdir(W); used = []
+    def spot(w):
+        for _ in range(6):
+            a = C.rr(0.3, max(0.31, L - 0.3 - w))
+            if all(a + w < u0 - 0.15 or a > u1 + 0.15 for u0, u1 in used): used.append((a, a + w)); return a
+        return None
+    if cat in ("food", "bar", "retail", "svc") and C.chance(0.65 if is_open else 0.4):
+        a = spot(0.6)
+        if a is not None: aboard(C, W(a + 0.3, 0.0, 0.7), n, cat)
+    if C.chance(0.5):
+        a = spot(1.4)
+        if a is not None: q = W(a + 0.2, 0.0, 0.35); pots(C, q[0], q[1], s, C.ri(2, 4))
+    if cat in ("food", "retail") and C.chance(0.45):
+        txt = C.pick(["営業中", "ランチ", "生ビール", "焼きたて", "テイクアウト", "やきとり", "甘味処"] if cat == "food" else ["営業中", "大売出し", "焼きたて", "テイクアウト"])
+        for k in range(C.ri(1, 2)):
+            a = spot(0.55)
+            if a is not None: nobori(C, W(a, 0.0, 0.55), s, txt)
+    if cat in ("food", "bar") and C.chance(0.4):
+        a = spot(1.0)
+        if a is not None: crates(C, W(a, 0.0, 0.3), math.atan2(s[1], s[0]))
+    if C.chance(0.3):
+        a = spot(0.5)
+        if a is not None: bin_(C, W(a + 0.25, 0.0, 0.35))
+    if C.chance(0.25):
+        a = spot(0.9)
+        if a is not None: ground_ac(C, W(a + 0.45, 0.0, 0.25), n)
+
 def fill_door(mat="metal", col=(0.45, 0.47, 0.5), glass=True):
     def f(C, W, o, ipar, d):
         s0, s1, za, zb = o["s0"], o["s1"], o["z0"], o["z1"]; M = MI["metal"]; gz = -d + 0.02
@@ -310,9 +447,13 @@ def ground_shop(C, F, gf, kind, name_cat=None):
     """1階の店先。openings を返す（表の壁、s は 0〜F.w）"""
     w = F.w; ops = []
     r = C.R.random()
-    if kind == "glass" or r < 0.55:
-        ops.append(dict(s0=0.35, s1=w - 0.35, z0=0.0, z1=gf - 0.55, d=0.35, fill=fill_shop(cur=C.pick([(0.42, 0.40, 0.36), (0.55, 0.52, 0.45), (0.3, 0.3, 0.32), (0.5, 0.45, 0.38)])), drip=False, rmat=MI["metal"], rtint=(0.5, 0.5, 0.5)))
-    elif r < 0.72:
+    # v6.18：半分ほどを「開いている店」（店の中が見える）に。シャッターは 17% → 約12%
+    if kind != "glass" and r < 0.5 and w > 3.0:
+        wallc = C.pick([(0.93, 0.91, 0.86), (0.9, 0.86, 0.78), (0.86, 0.88, 0.88), (0.95, 0.9, 0.8)])
+        ops.append(dict(s0=0.35, s1=w - 0.35, z0=0.0, z1=gf - 0.55, d=C.rr(2.6, 3.2), fill=fill_open(name_cat or "retail", wallc), drip=False, rmat=MI["mortar"], rtint=wallc, open=True))
+    elif kind == "glass" or r < 0.75:
+        ops.append(dict(s0=0.35, s1=w - 0.35, z0=0.0, z1=gf - 0.55, d=0.35, fill=fill_shop(cur=C.pick([(0.42, 0.40, 0.36), (0.55, 0.52, 0.45), (0.3, 0.3, 0.32), (0.5, 0.45, 0.38), (0.72, 0.68, 0.58), (0.8, 0.76, 0.66)])), drip=False, rmat=MI["metal"], rtint=(0.5, 0.5, 0.5)))
+    elif r < 0.87:
         a = 0.3; b = w - 0.3; m = min(b, a + max(2.4, (b - a) * 0.6))
         ops.append(dict(s0=a, s1=m, z0=0.0, z1=gf - 0.7, d=0.2, fill=fill_shutter(col=C.pick([(0.78, 0.79, 0.78), (0.6, 0.62, 0.62), (0.75, 0.72, 0.62)]), open_part=0.0 if C.chance(0.35) else C.rr(0.7, 0.95)), drip=False))
         if b - m > 1.0: ops.append(dict(s0=m + 0.3, s1=b, z0=0.0, z1=2.1, d=0.15, fill=fill_door(), drip=False))
@@ -389,6 +530,7 @@ def tower(C, L, kind):
     t0 = 0.0
     if kind == "mansion": t0 = C.rr(1.0, 1.3)
     ck = "office" if kind == "office" else "res"
+    shopcat = "office" if kind == "office" else C.pick(["food", "food", "retail", "svc", "bar"])   # v6.18：店の中を作るので先に決める
     if not filler:
         # 1階
         if L.end: pass
@@ -398,7 +540,7 @@ def tower(C, L, kind):
             front.append(dict(s0=e0, s1=e0 + 2.4, z0=0.0, z1=2.5, d=0.6, fill=fill_shop(cur=(0.35, 0.33, 0.3)), drip=False))
             if F.w - (e0 + 2.4) > 3.5: front.append(dict(s0=e0 + 3.0, s1=F.w - 0.5, z0=0.0, z1=gf - 0.6, d=1.0, fill=fill_shop(cur=(0.12, 0.12, 0.12), door=False), drip=False))
         else:
-            front += ground_shop(C, F, gf, "glass" if kind == "office" else "mix")
+            front += ground_shop(C, F, gf, "glass" if kind == "office" else "mix", shopcat)
         # 上の階
         if kind == "office":
             bay = C.rr(3.0, 4.2); nb = max(1, int((F.w - 0.6) / bay)); bw = (F.w - 0.6) / nb; ribbon = C.chance(0.35)
@@ -467,12 +609,13 @@ def tower(C, L, kind):
         Lf, Wf = wall_frame(A, B, N)
         if not L.end and kind in ("zakkyo", "shop", "office"):
             # 店の看板（1階の上）・テント
-            cat = "office" if kind == "office" else C.pick(["food", "food", "retail", "svc", "bar"])
+            cat = shopcat
             nm = C.pick(SHOP[cat if cat != "office" else "office"])
             if kind != "office" or C.chance(0.6):
                 fascia(C, Wf, p1, 0.3, Lf - 0.3, gf - 0.55, gf - 0.05, nm, cat)
-            if kind == "shop" and C.chance(0.5):
+            if kind in ("shop", "zakkyo") and C.chance(0.5 if kind == "shop" else 0.25):
                 awning(C, Wf, p1, 0.4, Lf - 0.4, gf - 0.62, 1.1, C.pick([(0.6, 0.12, 0.1), (0.15, 0.3, 0.2), (0.2, 0.25, 0.45), (0.85, 0.8, 0.7), (0.5, 0.35, 0.2)]))
+            if kind != "office": shopfront(C, Wf, Lf, cat, any(o.get("open") for o in front))
         if kind == "zakkyo" and not L.end:
             names = [C.pick(SHOP[C.pick(["bar", "bar", "food", "svc"])]) for _ in range(max(2, nF - 1))]
             zt = min(H - 0.4, gf + (nF - 1) * fh - 0.3)

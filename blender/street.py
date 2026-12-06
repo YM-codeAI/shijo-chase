@@ -5,7 +5,7 @@ import math
 from citygen import MI, add, sub, mul, norm, cross, dot, Parent
 from layout import MAIN, MID, BLM, BLD, NA, NB, ALLEY, AHW
 from buildings import wall_frame, bar
-from machiya import bike, car
+from machiya import bike, car, scooter
 
 class Ground:
     """路面の区画（20m ごとの chart）。点から下の区画を探して、白線などの明るさに使う"""
@@ -460,3 +460,18 @@ def streets(C, lay):
     # 中通りの駐車中の車
     for x, sy in ((60, -1), (-100, 1), (-150, -1)):
         car(C, (x, sy * (MID["hw"] - 1.0)), 0.0 if sy < 0 else math.pi, 0.01)
+    # v6.18：表通りの路上駐車（左側通行。西側は北向き、東側は南向き。交差点の近くとスタート地点の真横は空ける）。色は car() がばらつかせる
+    # ※ ゲームの当たり判定には入らない（見た目だけ。走って通り抜けられる）
+    for sx, ys in ((-1, (-150, -126, -96, -58, 38, 64, 118, 150)), (1, (-138, -104, -76, -40, 46, 92, 132, 160))):
+        for y in ys:
+            if C.chance(0.85): car(C, (sx * (MAIN["hw"] - 1.05), y + C.rr(-3, 3)), math.pi / 2 if sx < 0 else -math.pi / 2, 0.01)
+    # 中通りにも少し
+    for x, sy in ((-40, 1), (-130, -1), (35, 1), (150, 1)):
+        car(C, (x + C.rr(-3, 3), sy * (MID["hw"] - 1.0)), 0.0 if sy < 0 else math.pi, 0.01)
+    # 原付（自転車置き場の端と、細い通りの店先）
+    for x, y, a in ((10.6, -21.5, math.pi), (-10.6, -66.0, 0.0), (10.6, 33.5, math.pi), (-10.6, 113.5, 0.0), (-10.4, -130.0, 0.0), (10.4, -150.0, math.pi), (10.4, 80.0, math.pi)):
+        for k in range(C.ri(1, 2)): scooter(C, (x, y + k * 0.75), a + C.rr(-0.12, 0.12))
+    for x in (36, 88, 128):
+        scooter(C, (x, NA["y"] + NA["hw"] - 0.5), C.rr(-0.1, 0.1) + math.pi / 2)
+    # 表通りの自販機を足す
+    vending(C, (BLM - 0.45, 58), (-1, 0)); vending(C, (-BLM + 0.45, -88), (1, 0)); vending(C, (-BLM + 0.45, -89.1), (1, 0))

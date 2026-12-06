@@ -7,13 +7,13 @@
 import math, random
 from layout import build_layout, MAIN, MID, BLM, BLD, NA, NB, ALLEY, AHW, EDGES, in_band
 
-# 素材（番号はゲームのシェーダーと同じ。0〜15 は CC0 の絵を 4×4 に並べたアトラス、16 ガラス、17 看板の絵）
+# 素材（番号はゲームのシェーダーと同じ。0〜15 は CC0 の絵を 4×4 に並べたアトラス、16 ガラス、17 看板の絵、18 照明（v6.18。焼き付けでは光り、ゲームでは光の計算なしで色そのまま））
 MATS = [  # 名前, Poly Haven の素材, 1枚の大きさ（m）, 彩度（1＝元のまま）, 平均の明るさ（リニア）, 濃淡の強さ（1＝元のまま）。色味（tint）で色を付ける素材は灰色に寄せる
     ("asph", "asphalt_02", 3.0, 0.5, 0.11, 1.0), ("patch", "road_damaged_clean", 2.2, 0.3, 0.12, 1.0), ("paver", "interlocking_concrete_pavers", 1.8, 0.55, 0.18, 1.0), ("conc", "concrete_floor_02", 2.0, 0.25, 0.35, 0.7),
     ("tileD", "rectangular_facade_tiles", 2.0, 0.9, 0.12, 1.0), ("tileS", "rectangular_facade_tiles_02", 2.1, 0.8, 0.2, 1.0), ("rc", "concrete_wall_008", 2.7, 0.2, 0.38, 0.8), ("mortar", "white_plaster_rough_02", 2.5, 0.1, 0.62, 0.45),
     ("beige", "beige_wall_001", 3.0, 0.5, 0.5, 0.7), ("corr", "corrugated_iron_02", 2.7, 0.2, 0.45, 1.0), ("shutter", "painted_metal_shutter", 2.0, 0.2, 0.5, 1.0), ("oldwood", "weathered_planks", 2.0, 0.3, 0.45, 1.0),
     ("cedar", "japanese_cedar_planks", 1.13, 0.35, 0.5, 1.0), ("stile", "square_tiled_wall", 2.0, 0.7, 0.45, 1.0), ("metal", "metal_plate", 0.5, 0.0, 0.55, 0.6), ("roof", "grey_roof_tiles_02", 1.5, 0.3, 0.3, 1.0),
-    ("glass", None, 1.0, 1, 1, 1), ("sign", None, 1.0, 1, 1, 1),
+    ("glass", None, 1.0, 1, 1, 1), ("sign", None, 1.0, 1, 1, 1), ("light", None, 1.0, 1, 1, 1),
 ]
 MI = {m[0]: i for i, m in enumerate(MATS)}
 SCALE = [m[2] for m in MATS]
@@ -236,8 +236,11 @@ class City:
         corners = [(s0, za), (s1, za), (s1, zb), (s0, zb)]; inner = [(s0 + m, za + m), (s1 - m, za + m), (s1 - m, zb - m), (s0 + m, zb - m)]
         for i in range(4):
             a, b = corners[i], corners[(i + 1) % 4]; ia, ib = inner[i], inner[(i + 1) % 4]
-            V = [W(b[0], b[1], 0), W(a[0], a[1], 0), W(a[0], a[1], -d), W(b[0], b[1], -d)]
-            s.face(V, rmat, rtint, age, par.chart, [L(*b), L(*a), L(*ia), L(*ib)], off=off)
+            V = [W(b[0], b[1], 0), W(a[0], a[1], 0), W(a[0], a[1], -d), W(b[0], b[1], -d)]; Lc = [L(*b), L(*a), L(*ia), L(*ib)]
+            # v6.18：見込みの面は開口の中心へ向ける（外向きだと焼き付けで光を受けず黒くなる。奥行き 3m の店の中で目立った）
+            cen = W((s0 + s1) / 2, (za + zb) / 2, -d / 2); fc = mul(add(add(V[0], V[1]), add(V[2], V[3])), 0.25)
+            if dot(fnormal(V), sub(cen, fc)) < 0: V = V[::-1]; Lc = Lc[::-1]
+            s.face(V, rmat, rtint, age, par.chart, Lc, off=off)
         # 奥の面：chart の中では内側の長方形に対応させる
         fill = o.get("fill")
         ipar = Parent(par.chart, None, None, None, 0, 0)

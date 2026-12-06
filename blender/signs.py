@@ -140,6 +140,29 @@ def draw(cv, sg, r):
         bgc = [(0.95, 0.85, 0.2), (0.12, 0.3, 0.6), (0.85, 0.2, 0.15), (0.96, 0.95, 0.9), (0.15, 0.45, 0.3)][hash(t) % 5]
         fgc = (0.1, 0.1, 0.1) if bgc[0] + bgc[1] > 1.5 else (1, 1, 1)
         R(x, y, w, h, bgc); R(x, y, w, h * 0.12, tuple(v * 0.7 for v in bgc)); T(t, x + w * 0.06, y + h * 0.18, w * 0.88, h * 0.72, fgc)
+    elif k == "goods":   # v6.18：店の棚の品物（段ごとに色とりどりの箱と瓶。種類 g0〜g3）
+        import random as _r
+        rnd = _r.Random(t); R(x - 3, y - 3, w + 6, h + 6, (0.35, 0.3, 0.25)); R(x, y, w, h, (0.82, 0.8, 0.74))
+        pal = [(0.85, 0.15, 0.12), (0.95, 0.75, 0.15), (0.15, 0.35, 0.7), (0.2, 0.55, 0.3), (0.95, 0.95, 0.92), (0.55, 0.3, 0.15), (0.95, 0.5, 0.2), (0.2, 0.2, 0.22), (0.9, 0.6, 0.7)]
+        rows = 4; rh = h / rows; bottles = t.startswith("b")   # b0〜b3：飲食の店の瓶の棚
+        if bottles: pal = [(0.12, 0.3, 0.15), (0.35, 0.2, 0.08), (0.75, 0.8, 0.78), (0.1, 0.12, 0.25), (0.55, 0.12, 0.1), (0.85, 0.7, 0.3)]
+        for rr in range(rows):
+            yy = y + rr * rh; R(x, yy, w, 4, (0.45, 0.38, 0.3))
+            xx = x + 3
+            while xx < x + w - 6:
+                if bottles:
+                    c = rnd.choice(pal); bh = rnd.uniform(0.6, 0.9) * (rh - 8); R(xx, yy + 4, 7, bh * 0.7, c); R(xx + 2, yy + 4, 3, bh, c); R(xx + 1, yy + 4 + bh * 0.35, 5, bh * 0.2, (0.92, 0.9, 0.82)); xx += 7 + rnd.randint(1, 3)
+                else:
+                    bw = rnd.randint(6, 16); bh = rnd.uniform(0.45, 0.85) * (rh - 6)
+                    R(xx, yy + 4, min(bw, x + w - 3 - xx), bh, rnd.choice(pal)); xx += bw + rnd.randint(1, 3)
+    elif k == "aboard":   # v6.18：立て看板（黒板に手書き風の文字）
+        R(x - 3, y - 3, w + 6, h + 6, (0.45, 0.32, 0.2)); R(x + 6, y + 6, w - 12, h - 12, bg)
+        T(t, x + 12, y + h * 0.55, w - 24, h * 0.36, (0.96, 0.95, 0.88), fill=0.9)
+        T("おいしい" if "ランチ" in t or "定食" in t or "おすすめ" in t else "どうぞ", x + 12, y + h * 0.32, w - 24, h * 0.18, (0.95, 0.85, 0.4), bold=False, fill=0.85)
+        if "ランチ" in t or "定食" in t: T("800円", x + 12, y + 12, w - 24, h * 0.18, (0.96, 0.95, 0.88), fill=0.85)
+    elif k == "nobori":   # v6.18：のぼり（縦書き。上に白い帯）
+        R(x - 3, y - 3, w + 6, h + 6, bg); R(x, y + h - 22, w, 22, (0.96, 0.95, 0.92))
+        T(t.replace("ー", "丨"), x + 8, y + 10, w - 16, h - 42, (1, 1, 1) if sum(bg) < 1.9 else (0.12, 0.1, 0.1), vertical=True, fill=1.0)
     else:
         R(x, y, w, h, bg); T(t, x, y, w, h, fg)
 

@@ -14,7 +14,7 @@ import numpy as np
 ROOT = os.path.dirname(D); OUT = os.path.join(D, "out"); ASSETS = os.path.join(D, "assets"); GAME = os.path.join(ROOT, "game", "fict3d"); SHOTS = os.path.join(ROOT, "shots", "blender-trial")
 os.makedirs(OUT, exist_ok=True)
 PAGE = 4096; PAD = 3; CELL = 100.0
-EXPOSURE = 0.0; SKY_STRENGTH = 1.0
+EXPOSURE = 0.0; SKY_STRENGTH = 1.0; LIGHT_STRENGTH = 40.0   # v6.18：店の中の照明の強さ
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 def log(*a): print("[fict3d]", *a, flush=True)
@@ -144,6 +144,8 @@ def make_material(i, signs_path=None):
     elif name == "sign":
         tx = node("ShaderNodeTexImage"); tx.image = load_img(signs_path); tx.interpolation = "Linear"; link(uv.outputs[0], tx.inputs[0]); base = tx.outputs[0]
         bs.inputs["Roughness"].default_value = 0.45
+    elif name == "light":   # v6.18：店の中の照明。焼き付けでは光って店の中を照らす（色は頂点の色味）
+        base = None; link(col.outputs["Color"], bs.inputs["Emission Color"]); bs.inputs["Emission Strength"].default_value = LIGHT_STRENGTH
     else:   # ガラス
         base = None; bs.inputs["Roughness"].default_value = 0.03; bs.inputs["Specular IOR Level"].default_value = 0.6
     # 描く：絵 × 色味 × 汚れ／焼く：汚れだけ（白地）
