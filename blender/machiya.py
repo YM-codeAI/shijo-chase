@@ -2,7 +2,7 @@
 瓦屋根は、瓦の段（約 0.27m）と波（約 0.3m）を形で作る（1枚ずつの凹凸が分かる程度）
 """
 import math
-from citygen import MI, add, sub, mul, cross, norm, dot, Parent
+from citygen import MI, add, sub, mul, cross, norm, dot, Parent, tdir
 from buildings import (Lotf, wall_frame, bar, sill, fill_sash, fill_door, fill_koshi, fill_mushiko, fill_wooddoor, fill_shop, fill_shutter,
                        downpipe, acunit, meter, bldg_box, roof_flat, tower, fascia, SASH, WALLT, SHOP, curtain)
 
@@ -147,7 +147,7 @@ def machiya(C, L):
     if C.chance(0.35):
         sid = C.sign(256, 160, "noren", text=C.pick(["そば", "茶", "米", "酒", "菓子", "あんみつ", "古書", "よろず"]), bg=C.pick([(0.15, 0.2, 0.35), (0.12, 0.12, 0.12), (0.5, 0.2, 0.12), (0.85, 0.8, 0.7)]))
         a = ent_a + 0.05; b = ent_a + ent_w - 0.05
-        C.signquad(sid, [Wf(a, 1.35, 0.25), Wf(b, 1.35, 0.25), Wf(b, 2.12, 0.25), Wf(a, 2.12, 0.25)], par=p1)
+        C.signquad(sid, [Wf(a, 1.35, 0.25), Wf(b, 1.35, 0.25), Wf(b, 2.12, 0.25), Wf(a, 2.12, 0.25)], par=p1, facing=tdir(Wf))
         C.cyl(Wf(a - 0.1, 2.14, 0.25), Wf(b + 0.1, 2.14, 0.25), 0.015, 4, MI["metal"], (0.2, 0.2, 0.2), par=p1, caps=False)
     else:
         # 表札・郵便受け・電気のメーター
@@ -194,7 +194,7 @@ def house(C, L):
         if C.chance(0.6): acunit(C, Wf, p1, C.rr(0.8, Lf - 0.8), 0.15, bracket=False)
         # 表札
         sid = C.sign(64, 32, "plate", text=C.pick(["柏木", "白石", "月岡", "小槌", "鈴木", "笹本", "藤森", "夜長", "朝霧", "椿"]), bg=(0.85, 0.82, 0.75), fg=(0.1, 0.1, 0.1))
-        C.signquad(sid, [Wf(da + 1.05, 1.5, 0.02), Wf(da + 1.3, 1.5, 0.02), Wf(da + 1.3, 1.62, 0.02), Wf(da + 1.05, 1.62, 0.02)], par=p1)
+        C.signquad(sid, [Wf(da + 1.05, 1.5, 0.02), Wf(da + 1.3, 1.5, 0.02), Wf(da + 1.3, 1.62, 0.02), Wf(da + 1.05, 1.62, 0.02)], par=p1, facing=tdir(Wf))
     r = C.R.random()
     if r < 0.6:
         gable_roof(C, Lotf(type("L", (), dict(A=F.P(0, 0), u=F.u, n=F.n, w=F.w, d=F.d))()), H, F.d, 0.45, C.rr(0.35, 0.5), "mid", C.pick([(0.22, 0.24, 0.27), (0.35, 0.25, 0.2), (0.3, 0.32, 0.3), (0.18, 0.2, 0.25)]), front_detail=False)
@@ -227,7 +227,7 @@ def sento(C, L):
     pg = C.own(V, MI["mortar"], (0.9, 0.88, 0.82), age, "hi")
     Lf, Wf = wall_frame(F.P(0, 0), F.P(F.w, 0), N)
     sid = C.sign(512, 192, "board", text="月見湯", bg=(0.25, 0.17, 0.1), fg=(0.95, 0.9, 0.78))
-    C.signquad(sid, [Wf(F.w / 2 - 2.0, H + 0.4, 0.06), Wf(F.w / 2 + 2.0, H + 0.4, 0.06), Wf(F.w / 2 + 2.0, H + 1.9, 0.06), Wf(F.w / 2 - 2.0, H + 1.9, 0.06)], par=pg)
+    C.signquad(sid, [Wf(F.w / 2 - 2.0, H + 0.4, 0.06), Wf(F.w / 2 + 2.0, H + 0.4, 0.06), Wf(F.w / 2 + 2.0, H + 1.9, 0.06), Wf(F.w / 2 - 2.0, H + 1.9, 0.06)], par=pg, facing=tdir(Wf))
     p1 = out["front"][0]
     # 入口の唐破風風の庇（中央が持ち上がった曲線の瓦屋根を、細かく折って作る）
     cx = F.w / 2; hw = 2.1; zc = 3.0
@@ -241,7 +241,7 @@ def sento(C, L):
         prev = cur
     for x in (cx - hw + 0.15, cx + hw - 0.15): bar(C, Wf, p1, x - 0.1, x + 0.1, 0.0, zc - 0.1, 1.2, 1.4, MI["oldwood"], wood)
     sid = C.sign(256, 160, "noren", text="ゆ", bg=(0.15, 0.22, 0.42))
-    C.signquad(sid, [Wf(cx - 1.3, 1.45, 0.42), Wf(cx + 1.3, 1.45, 0.42), Wf(cx + 1.3, 2.38, 0.42), Wf(cx - 1.3, 2.38, 0.42)], par=p1)
+    C.signquad(sid, [Wf(cx - 1.3, 1.45, 0.42), Wf(cx + 1.3, 1.45, 0.42), Wf(cx + 1.3, 2.38, 0.42), Wf(cx - 1.3, 2.38, 0.42)], par=p1, facing=tdir(Wf))
     # 煙突（裏手）
     p = F.P(F.w * 0.7, F.d - 2.0)
     C.cyl((p[0], p[1], 0.0), (p[0], p[1], 19.0), 0.75, 16, MI["conc"], (0.62, 0.58, 0.54), 0.9, r2=0.55, rho="mid")
@@ -249,7 +249,7 @@ def sento(C, L):
     sid = C.sign(64, 512, "chimney", text="月見湯")
     d = norm((F.front[0], F.front[1], 0)); r = 0.76 - 9 * 0.011; c = add((p[0], p[1], 0), mul(d, r + 0.02)); t = (-d[1], d[0], 0)
     C.signquad(sid, [add(c, add(mul(t, -0.35), (0, 0, 8.0))), add(c, add(mul(t, 0.35), (0, 0, 8.0))), add(c, add(mul(t, 0.35), (0, 0, 13.5))), add(c, add(mul(t, -0.35), (0, 0, 13.5)))][::-1] if False else
-                [add(c, add(mul(t, 0.35), (0, 0, 8.0))), add(c, add(mul(t, -0.35), (0, 0, 8.0))), add(c, add(mul(t, -0.35), (0, 0, 13.5))), add(c, add(mul(t, 0.35), (0, 0, 13.5)))])
+                [add(c, add(mul(t, 0.35), (0, 0, 8.0))), add(c, add(mul(t, -0.35), (0, 0, 8.0))), add(c, add(mul(t, -0.35), (0, 0, 13.5))), add(c, add(mul(t, 0.35), (0, 0, 13.5)))], facing=d)
 
 def conbini(C, L):
     """角のコンビニ「ヨミセマート」（架空）：1階は2面ガラス、上はマンション"""
@@ -272,7 +272,7 @@ def conbini(C, L):
         # 看板の帯（店の色：えんじと生成り。実在の店に似せない）
         bar(C, Ww, p1, 0.0, Lw, 3.0, 4.0, 0.0, 0.25, MI["metal"], (0.96, 0.95, 0.9))
         sid = C.sign(1024, 96, "conbini", text="ヨミセマート")
-        C.signquad(sid, [Ww(0.2, 3.05, 0.255), Ww(Lw - 0.2, 3.05, 0.255), Ww(Lw - 0.2, 3.95, 0.255), Ww(0.2, 3.95, 0.255)], par=p1)
+        C.signquad(sid, [Ww(0.2, 3.05, 0.255), Ww(Lw - 0.2, 3.05, 0.255), Ww(Lw - 0.2, 3.95, 0.255), Ww(0.2, 3.95, 0.255)], par=p1, facing=tdir(Ww))
     roof_flat(C, F, H, big=True)
 
 def parking(C, L):
@@ -292,7 +292,7 @@ def parking(C, L):
             p = F.P(a + x, F.d - 1.0); C.box((p[0], p[1], 0.03), yaw, 0.6, 0.15, 0.12, MI["conc"], (0.9, 0.88, 0.3) if C.chance(0.3) else (0.75, 0.75, 0.72), 0.8, par=par)
         p = F.P(a, F.d - 2.6); C.box((p[0], p[1], 0.03), yaw, 0.9, 0.5, 0.05, M, (0.25, 0.25, 0.25), 0.7, par=par)
         sid = C.sign(64, 64, "num", text=str(k + 1)); q = F.P(a - 0.2, F.d - 4.4)
-        C.signquad(sid, [G(a - 0.25, F.d - 4.6, 0.045), G(a + 0.25, F.d - 4.6, 0.045), G(a + 0.25, F.d - 4.1, 0.045), G(a - 0.25, F.d - 4.1, 0.045)][::-1], par=par)
+        C.signquad(sid, [G(a - 0.25, F.d - 4.6, 0.045), G(a + 0.25, F.d - 4.6, 0.045), G(a + 0.25, F.d - 4.1, 0.045), G(a - 0.25, F.d - 4.1, 0.045)][::-1], par=par, facing=(0.0, 0.0, 1.0))
         if C.chance(0.55): car(C, F.P(a, F.d - 2.6), yaw + math.pi / 2 + (math.pi if C.chance(0.5) else 0), 0.03)
     # 精算機
     p = F.P(0.6, 0.8); C.gbegin(yaw + math.pi)
@@ -300,7 +300,7 @@ def parking(C, L):
     C.gend("hi")
     sid = C.sign(64, 96, "payfront")
     Lp, Wp = wall_frame(F.P(0.6 - 0.27, 0.8 - 0.23), F.P(0.6 + 0.27, 0.8 - 0.23), F.front)
-    C.signquad(sid, [Wp(0.03, 0.5, 0.005), Wp(0.51, 0.5, 0.005), Wp(0.51, 1.4, 0.005), Wp(0.03, 1.4, 0.005)])
+    C.signquad(sid, [Wp(0.03, 0.5, 0.005), Wp(0.51, 0.5, 0.005), Wp(0.51, 1.4, 0.005), Wp(0.03, 1.4, 0.005)], facing=tdir(Wp))
     # 看板の柱（P・料金）
     p = F.P(F.w - 0.5, 0.4)
     C.cyl((p[0], p[1], 0.0), (p[0], p[1], 5.2), 0.07, 8, M, (0.7, 0.7, 0.7), 0.6)
@@ -309,7 +309,7 @@ def parking(C, L):
     C.gend("hi")
     sid = C.sign(256, 320, "parkP", text="パークあかり")
     Lp, Wp = wall_frame(F.P(F.w - 1.1, 0.31), F.P(F.w + 0.1, 0.31), F.front)
-    C.signquad(sid, [Wp(0.02, 3.62, 0.0), Wp(1.18, 3.62, 0.0), Wp(1.18, 5.08, 0.0), Wp(0.02, 5.08, 0.0)])
+    C.signquad(sid, [Wp(0.02, 3.62, 0.0), Wp(1.18, 3.62, 0.0), Wp(1.18, 5.08, 0.0), Wp(0.02, 5.08, 0.0)], facing=tdir(Wp))
     # 奥と横のフェンス（低いブロック塀と、ネットの代わりの横桟）
     for (a, b, Nn) in ((F.P(F.w, F.d), F.P(0, F.d), F.n), (F.P(F.w, 0.3), F.P(F.w, F.d), F.u)):
         pw, Ww = C.wall(a, b, (-Nn[0], -Nn[1]), 0.0, 0.6, MI["conc"], (0.72, 0.72, 0.7), 0.9, "mid")

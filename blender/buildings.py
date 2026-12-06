@@ -3,7 +3,7 @@
 - 横と裏：配管・雨どい・室外機・非常階段・継ぎ目・小窓。高さ・奥行き・壁の位置は少しずつずらす
 """
 import math
-from citygen import MI, MATS, hexc, add, sub, mul, Parent
+from citygen import MI, MATS, hexc, add, sub, mul, Parent, tdir, sdir
 from layout import BLM, BLD, NA, NB, ALLEY, AHW, MAIN, MID
 
 SHOP = {
@@ -34,10 +34,19 @@ def curtain(C, kind="res"):
     return (0.12, 0.10, 0.09)
 
 # ---------- 開口の中身 ----------
-def bar(C, W, par, sa, sb, za, zb, t0, t1, mat, tint, age=0.3, sides=True):
-    """壁に沿った角材（s: sa〜sb、z: za〜zb、t: t0〜t1。t は外向き）。sides：True＝4面、False＝表だけ、文字列＝"tblr" のうち見える面だけ"""
+def nobake(fn):
+    """v6.18：この部品の細かい面は焼き付けのときに隠す。細かい部品は後ろの壁の明るさを借りるので、壁にぴったり付いた箱（看板・室外機）が
+    焼き付けで壁をふさぐと、自分の借りる明るさが真っ黒になる（v6.16 で店の看板や袖看板が黒ずんでいた）"""
+    def wrap(C, *a, **k):
+        i0 = len(C.faces); r = fn(C, *a, **k); C.nobake.update(range(i0, len(C.faces))); return r
+    wrap.__name__ = fn.__name__; wrap.__doc__ = fn.__doc__
+    return wrap
+
+def bar(C, W, par, sa, sb, za, zb, t0, t1, mat, tint, age=0.3, sides=True, front=True):
+    """壁に沿った角材（s: sa〜sb、z: za〜zb、t: t0〜t1。t は外向き）。sides：True＝4面、False＝表だけ、文字列＝"tblr" のうち見える面だけ。
+    front=False：表の面を作らない（看板の絵の面を代わりに置くとき。v6.18：表の面と絵の面が 5mm で重なり、遠くでちらついて無地に見えていた）"""
     F = [W(sa, za, t1), W(sb, za, t1), W(sb, zb, t1), W(sa, zb, t1)]
-    C.det(par, F, mat, tint, age)
+    if front: C.det(par, F, mat, tint, age)
     sd = "tblr" if sides is True else (sides or "")
     if "t" in sd: C.det(par, [W(sa, zb, t0), W(sa, zb, t1), W(sb, zb, t1), W(sb, zb, t0)], mat, tint, age)
     if "b" in sd: C.det(par, [W(sb, za, t0), W(sb, za, t1), W(sa, za, t1), W(sa, za, t0)], mat, tint, age)
@@ -175,6 +184,7 @@ def downpipe(C, W, par, sv, z0, z1, col=(0.62, 0.62, 0.6)):
     # 上の集水器
     bar(C, W, par, sv - 0.11, sv + 0.11, z1 - 0.25, z1, 0.02, 0.2, MI["metal"], col)
 
+@nobake
 def acunit(C, W, par, sv, z, t=0.0, bracket=True):
     """室外機（面取りした箱と、ファンの絵）"""
     col = (0.80, 0.80, 0.77)
@@ -183,7 +193,7 @@ def acunit(C, W, par, sv, z, t=0.0, bracket=True):
     bar(C, W, par, sv - 0.4, sv + 0.4, z, z + 0.58, t + 0.04, t + 0.31, MI["metal"], col)
     sid = C.sign(64, 48, "acfan")
     V = [W(sv - 0.36, z + 0.04, t + 0.315), W(sv + 0.20, z + 0.04, t + 0.315), W(sv + 0.20, z + 0.54, t + 0.315), W(sv - 0.36, z + 0.54, t + 0.315)]
-    C.signquad(sid, V, par=par)
+    C.signquad(sid, V, par=par, facing=tdir(W))
     # 冷媒の配管（化粧カバー）
     C.beam(W(sv + 0.3, z + 0.3, t + 0.1), W(sv + 0.55, z + 0.3, 0.06), 0.08, MI["metal"], (0.85, 0.84, 0.8), par=par)
     C.beam(W(sv + 0.55, z + 0.3, 0.05), W(sv + 0.55, z + 0.3 + C.rr(1.0, 2.2), 0.05), 0.08, MI["metal"], (0.85, 0.84, 0.8), par=par)
@@ -312,6 +322,7 @@ def ground_shop(C, F, gf, kind, name_cat=None):
         if b - a > 2.6: ops.append(dict(s0=b - 1.0, s1=b, z0=0.0, z1=2.1, d=0.12, fill=fill_door(col=(0.35, 0.3, 0.25)), drip=False))
     return ops
 
+@nobake
 def awning(C, W, par, s0, s1, z, depth, col):
     """テント（布の庇）。斜めの面と垂れ"""
     C.det(par, [W(s0, z, 0.0), W(s1, z, 0.0), W(s1, z - 0.5, depth), W(s0, z - 0.5, depth)][::-1], MI["mortar"], col, 0.5)
@@ -319,33 +330,36 @@ def awning(C, W, par, s0, s1, z, depth, col):
     for sv in (s0, s1):
         C.det(par, [W(sv, z, 0.0), W(sv, z - 0.5, depth), W(sv, z - 0.75, depth)], MI["mortar"], col, 0.5)
 
+@nobake
 def fascia(C, W, par, s0, s1, z0, z1, text, cat):
     bg, fg = C.pick([((0.96, 0.95, 0.9), (0.7, 0.13, 0.1)), ((0.12, 0.12, 0.12), (0.95, 0.84, 0.25)), ((0.15, 0.25, 0.45), (1, 1, 1)), ((0.95, 0.95, 0.95), (0.1, 0.25, 0.5)), ((0.5, 0.12, 0.1), (1, 0.96, 0.88)), ((0.2, 0.35, 0.22), (1, 1, 1))])
-    wpx = int(max(128, min(1024, (s1 - s0) * 64))); hpx = int(max(32, (z1 - z0) * 64))
+    wpx = int(max(192, min(1536, (s1 - s0) * 96))); hpx = int(max(48, (z1 - z0) * 96))   # v6.18：64→96px/m（文字がぼやけていた。看板の絵 4096 四方に収まる上限）
     sid = C.sign(wpx, hpx, "fascia", text=text, bg=bg, fg=fg)
-    bar(C, W, par, s0, s1, z0, z1, 0.0, 0.1, MI["metal"], bg)
-    C.signquad(sid, [W(s0, z0, 0.105), W(s1, z0, 0.105), W(s1, z1, 0.105), W(s0, z1, 0.105)], par=par)
+    bar(C, W, par, s0, s1, z0, z1, 0.0, 0.1, MI["metal"], bg, front=False)
+    C.signquad(sid, [W(s0, z0, 0.1), W(s1, z0, 0.1), W(s1, z1, 0.1), W(s0, z1, 0.1)], par=par, facing=tdir(W))
 
+@nobake
 def sode(C, W, par, sv, z0, z1, names, both=True):
     """袖看板（壁から直角に張り出す縦長の看板。テナントごとに段）"""
-    n = len(names); h = (z1 - z0) / n; out = 0.75
+    # v6.18：段の板の表裏そのものを看板の絵の面にする（v6.16 は板の面から 5mm 浮かせて絵を貼っていて、遠くでは無地の板が勝って「文字の無い段」に見えた）。
+    # 絵は1段 96px 幅・高さは板の縦横比に合わせて 64px 刻み（同じ店名・色・高さの段は1枚の絵を使い回す）。縁取りは絵の側で描く
+    n = len(names); h = (z1 - z0) / n; out = 0.9; a, b = 0.2, 0.2 + out
+    S = sdir(W)
+    P = lambda t, z, side: W(sv + side * 0.09, z, t)
     for k, nm in enumerate(names):
         bg, fg = C.pick([((0.96, 0.95, 0.9), (0.1, 0.1, 0.1)), ((0.95, 0.85, 0.2), (0.1, 0.1, 0.1)), ((0.6, 0.1, 0.12), (1, 1, 1)), ((0.1, 0.1, 0.12), (1, 0.85, 0.3)), ((0.3, 0.2, 0.5), (1, 1, 1)), ((0.12, 0.35, 0.25), (1, 1, 1)), ((0.98, 0.6, 0.7), (0.2, 0.05, 0.1))])
         za = z0 + k * h + 0.04; zb = za + h - 0.08
-        sid = C.sign(48, int(64 * (zb - za)), "sode", text=nm, bg=bg, fg=fg)
-        # 板（厚み 0.18）。両面に絵
-        a, b = 0.15, 0.15 + out
-        P = lambda t, z, side: W(sv + side * 0.09, z, t)
-        C.det(par, [P(a, za, -1), P(b, za, -1), P(b, zb, -1), P(a, zb, -1)][::-1], MI["metal"], bg)
-        C.det(par, [P(a, za, 1), P(b, za, 1), P(b, zb, 1), P(a, zb, 1)], MI["metal"], bg)
+        hpx = max(192, int(round(96 * (zb - za) / out / 64.0)) * 64)
+        sid = C.sign(96, hpx, "sode", text=nm, bg=bg, fg=fg)
+        # 板（厚み 0.18）：先と上下の縁は金属、表裏は絵
         C.det(par, [P(b, za, -1), P(b, za, 1), P(b, zb, 1), P(b, zb, -1)][::-1], MI["metal"], (0.6, 0.6, 0.6))
         C.det(par, [P(a, zb, -1), P(b, zb, -1), P(b, zb, 1), P(a, zb, 1)][::-1], MI["metal"], (0.6, 0.6, 0.6))
+        C.det(par, [P(a, za, -1), P(b, za, -1), P(b, za, 1), P(a, za, 1)], MI["metal"], (0.6, 0.6, 0.6))
         for side in (1, -1):
-            V = [P(a + 0.04, za + 0.04, side * 1.06), P(b - 0.04, za + 0.04, side * 1.06), P(b - 0.04, zb - 0.04, side * 1.06), P(a + 0.04, zb - 0.04, side * 1.06)]
-            if side < 0: V = [V[1], V[0], V[3], V[2]]
-            C.signquad(sid, V, par=par)
-    # 支持の腕
-    for z in (z0, z1): bar(C, W, par, sv - 0.03, sv + 0.03, z - 0.05, z, 0.0, 0.15 + out, MI["metal"], (0.45, 0.45, 0.45))
+            C.signquad(sid, [P(a, za, side), P(b, za, side), P(b, zb, side), P(a, zb, side)], par=par, facing=tuple(c * side for c in S))
+    # 支持の腕（壁から板まで。上下2本と、板の根元の縦の金具）
+    for z in (z0, z1): bar(C, W, par, sv - 0.03, sv + 0.03, z - 0.05, z, 0.0, a + 0.05, MI["metal"], (0.45, 0.45, 0.45))
+    bar(C, W, par, sv - 0.04, sv + 0.04, z0, z1, 0.0, a, MI["metal"], (0.4, 0.4, 0.4))
 
 def tower(C, L, kind):
     F = Lotf(L); nF = L.nF or 4; R = C.R
@@ -471,7 +485,7 @@ def tower(C, L, kind):
                     bar(C, Wf, par, -0.05, Lf + 0.05, z - 0.12, z, 0.0, C.rr(0.08, 0.35), MI[fmat], tuple(min(1, c * 1.05) for c in tint), age)
             nm = C.pick(SHOP["office"])
             sid = C.sign(256, 64, "plate", text=nm, bg=(0.2, 0.2, 0.2), fg=(0.9, 0.9, 0.88))
-            a = C.rr(0.4, max(0.5, Lf - 2.6)); C.signquad(sid, [Wf(a, gf + 0.1, 0.02), Wf(a + 2.2, gf + 0.1, 0.02), Wf(a + 2.2, gf + 0.65, 0.02), Wf(a, gf + 0.65, 0.02)], par=p1)
+            a = C.rr(0.4, max(0.5, Lf - 2.6)); C.signquad(sid, [Wf(a, gf + 0.1, 0.02), Wf(a + 2.2, gf + 0.1, 0.02), Wf(a + 2.2, gf + 0.65, 0.02), Wf(a, gf + 0.65, 0.02)], par=p1, facing=tdir(Wf))
         if kind != "mansion":
             # 雨どい（表の端）
             downpipe(C, Wf, p2 if p2 is not None else p1, C.pick([0.15, Lf - 0.15]), 0.0, H, col=C.pick([(0.62, 0.62, 0.6), (0.4, 0.36, 0.3)]))
@@ -504,7 +518,7 @@ def ad_on_roof(C, F, H):
         C.beam(W(x, H, -1.2), W(x, H + 0.8 + h, 0.0), 0.06, MI["metal"], (0.45, 0.45, 0.43))
     C.box((W(w / 2, 0, -0.08)[0], W(w / 2, 0, -0.08)[1], H + 0.8), math.atan2(F.u[1], F.u[0]), w, 0.12, h, MI["metal"], (0.85, 0.85, 0.82))
     sid = C.sign(384, int(384 * h / w), "ad", text=C.pick(["月見そば", "しじま不動産", "夜鷹タクシー", "ほたる火酒造", "白鷺歯科", "ねこまた質店", "朧辻ホテル", "鬼灯ラムネ"]))
-    C.signquad(sid, [W(0.05, H + 0.85, 0.005), W(w - 0.05, H + 0.85, 0.005), W(w - 0.05, H + 0.75 + h, 0.005), W(0.05, H + 0.75 + h, 0.005)])
+    C.signquad(sid, [W(0.05, H + 0.85, 0.005), W(w - 0.05, H + 0.85, 0.005), W(w - 0.05, H + 0.75 + h, 0.005), W(0.05, H + 0.75 + h, 0.005)], facing=tdir(W))
     C.gend("mid")
 
 def balconies(C, F, zf, uw, nu, t0, fmat, tint, age, sash):
@@ -543,7 +557,7 @@ def balconies(C, F, zf, uw, nu, t0, fmat, tint, age, sash):
             if C.chance(0.75):
                 x = L - 0.6 if C.chance(0.5) else 0.6; c = W(x, z, -t0 + 0.35)
                 C.cbox(c, yaw, 0.8, 0.3, 0.6, 0.03, MI["metal"], (0.83, 0.83, 0.8))
-                sid = C.sign(64, 48, "acfan"); C.signquad(sid, [W(x - 0.36, z + 0.05, -t0 + 0.505), W(x + 0.2, z + 0.05, -t0 + 0.505), W(x + 0.2, z + 0.55, -t0 + 0.505), W(x - 0.36, z + 0.55, -t0 + 0.505)])
+                sid = C.sign(64, 48, "acfan"); C.signquad(sid, [W(x - 0.36, z + 0.05, -t0 + 0.505), W(x + 0.2, z + 0.05, -t0 + 0.505), W(x + 0.2, z + 0.55, -t0 + 0.505), W(x - 0.36, z + 0.55, -t0 + 0.505)], facing=tdir(W))
             if C.chance(0.5):
                 C.cyl(W(0.3, z + 1.7, -0.5), W(L - 0.3, z + 1.7, -0.5), 0.015, 4, MI["metal"], (0.75, 0.75, 0.75), caps=False, own=False)
             C.gend("mid")

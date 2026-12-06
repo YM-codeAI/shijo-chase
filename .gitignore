@@ -4,3 +4,6 @@ plateau/raw/
 .wrangler/
 blender/assets/
 blender/out/
+CLAUDE.md
+prompts/
+shots/

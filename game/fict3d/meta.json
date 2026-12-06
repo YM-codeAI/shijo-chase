@@ -1,5 +1,5 @@
 {
- "lmScale": 1.5009749563116777,
+ "lmScale": 1.50075962668971,
  "pages": 1,
  "horizon": [
   0.6508931517601013,
@@ -9,17 +9,17 @@
  "exposure": 0.0,
  "tilePad": 0.03125,
  "objects": 24,
- "triangles": 916093,
+ "triangles": 915829,
  "sizes": {
   "atlas_pc.jpg": 3991491,
   "atlas_sp.jpg": 873742,
-  "lm0_pc.jpg": 2989217,
-  "lm0_sp.jpg": 982732,
-  "signs_pc.jpg": 2237941,
-  "signs_sp.jpg": 713859,
+  "lm0_pc.jpg": 2910034,
+  "lm0_sp.jpg": 970442,
+  "signs_pc.jpg": 3078545,
+  "signs_sp.jpg": 975541,
   "sky_pc.jpg": 67931,
   "sky_sp.jpg": 19287,
-  "city.glb": 10680240,
+  "city.glb": 10677640,
   "wires.json": 89563
  }
 }

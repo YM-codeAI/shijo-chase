@@ -25,7 +25,7 @@ def pack(signs, W=4096):
         k = key(sg)
         if k not in uniq: uniq[k] = len(order); order.append(sg)
     idx = sorted(range(len(order)), key=lambda i: -order[i]["h"])
-    rects = [None] * len(order); x = y = rowh = 0; pad = 4
+    rects = [None] * len(order); x = y = rowh = 0; pad = 8   # v6.18：4→8（縁の塗り足し 3px とミップマップのにじみの分）
     for i in idx:
         w, h = order[i]["w"], order[i]["h"]
         if x + w + pad > W: x = 0; y += rowh + pad; rowh = 0
@@ -76,9 +76,13 @@ def draw(cv, sg, r):
     x, y, w, h = r; k = sg["kind"]; bg = sg.get("bg", (0.9, 0.9, 0.9)); fg = sg.get("fg", (0.1, 0.1, 0.1)); t = sg.get("text", "")
     R = cv.rect; T = cv.text
     if k in ("fascia", "plate"):
-        R(x, y, w, h, bg); R(x + 2, y + 2, w - 4, 2, tuple(v * 0.8 for v in bg)); T(t, x + h * 0.3, y, w - h * 0.6, h, fg, fill=0.8)
+        R(x - 3, y - 3, w + 6, h + 6, bg); R(x, y, w, h, bg); R(x + 2, y + 2, w - 4, 2, tuple(v * 0.8 for v in bg)); T(t, x + h * 0.3, y, w - h * 0.6, h, fg, fill=0.8)
     elif k == "sode":
-        R(x, y, w, h, bg); R(x + 4, y + 4, w - 8, h - 8, bg); T(t.replace(" ", ""), x + 6, y + 4, w - 12, h - 8, fg, vertical=True, fill=0.9)
+        # v6.18：金属の縁（にじみ防止に外へ 3px はみ出して塗る）→ 地 → 縦書き（1字ずつ。長音は縦棒、空白は詰める）。上下左右に余白
+        edge = tuple(v * 0.55 for v in bg) if sum(bg) > 1.2 else (0.55, 0.55, 0.55)
+        R(x - 3, y - 3, w + 6, h + 6, edge); R(x + 5, y + 5, w - 10, h - 10, bg)
+        tv = t.replace(" ", "").replace("　", "").replace("ー", "丨").replace("-", "丨")
+        T(tv, x + 14, y + 16, w - 28, h - 32, fg, vertical=True, fill=1.0)
     elif k == "polead":
         R(x, y, w, h, (0.95, 0.85, 0.2)); R(x + 4, y + h - 40, w - 8, 36, (0.1, 0.1, 0.1))
         T("この先", x + 4, y + h - 40, w - 8, 36, (0.95, 0.85, 0.2), fill=0.8); T(t.replace(" ", ""), x + 6, y + 6, w - 12, h - 52, (0.1, 0.1, 0.1), vertical=True)

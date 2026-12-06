@@ -30,6 +30,12 @@ def fnormal(V):
     for i in range(len(V)):
         a, b = V[i], V[(i + 1) % len(V)]; n = add(n, ((a[1] - b[1]) * (a[2] + b[2]), (a[2] - b[2]) * (a[0] + b[0]), (a[0] - b[0]) * (a[1] + b[1])))
     return norm(n)
+def tdir(W):
+    """壁の座標関数 W(s, z, t) の外向き（t の向き）"""
+    return norm(sub(W(0.0, 0.0, 1.0), W(0.0, 0.0, 0.0)))
+def sdir(W):
+    """壁の座標関数 W(s, z, t) の横向き（s の向き）"""
+    return norm(sub(W(1.0, 0.0, 0.0), W(0.0, 0.0, 0.0)))
 def hexc(h, k=1.0): return (((h >> 16) & 255) / 255 * k, ((h >> 8) & 255) / 255 * k, (h & 255) / 255 * k)
 
 class Parent:
@@ -47,6 +53,7 @@ class City:
         s.wires = []      # 電線（折れ線）
         s.lamps = []
         s.group = None
+        s.nobake = set()   # v6.18：焼き付けのときに隠す細かい部品（面の番号）。build.py の bake を参照
         s.RHO = {"hi": 10.0, "mid": 4.5, "lo": 2.0, "road": 4.0}
     # ---------- 乱数 ----------
     def rr(s, a, b): return a + s.R.random() * (b - a)
@@ -162,8 +169,13 @@ class City:
             else: s.face(V, mat, tint, age, None, None)
     def sign(s, wpx, hpx, kind, **kw):
         s.signs.append(dict(w=wpx, h=hpx, kind=kind, **kw)); return len(s.signs) - 1
-    def signquad(s, sid, V, age=0.15, par=None):
-        """看板の絵を貼る板（uv は後で看板のアトラスの位置に置き換える。ここでは 0〜1）"""
+    def signquad(s, sid, V, age=0.15, par=None, facing=None):
+        """看板の絵を貼る板（uv は後で看板のアトラスの位置に置き換える。ここでは 0〜1）
+        v6.18：絵は面の表（頂点が反時計回りに見える側）からだけ正しく読める。facing（見る人の側への向き）と表が逆なら、
+        左右の頂点を入れ替えて表を facing に向ける（v6.16 は壁の向きによって看板の約4割が裏向き＝鏡文字だった）。
+        facing を省くと、par（壁など）の外向き（e1×e2）を使う"""
+        if facing is None and par is not None and par.e1 is not None and par.e2 is not None: facing = cross(par.e1, par.e2)
+        if facing is not None and dot(fnormal(V), facing) < 0: V = [V[1], V[0], V[3], V[2]]
         uv = [(0, 0), (1, 0), (1, 1), (0, 1)]
         tint = (1.0, 1.0, 1.0)
         if par is not None: s.faces.append((V, uv, [par.loc(v) for v in V], par.chart, MI["sign"], tint, age, True, ("sign", sid)))

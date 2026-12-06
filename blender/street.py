@@ -100,7 +100,7 @@ def pole(C, x, y, across, lamp=None, ad=None):
         n = across; r = (-n[1], n[0])
         V = [(c[0] - r[0] * 0.16 + n[0] * 0.021, c[1] - r[1] * 0.16 + n[1] * 0.021, 1.92), (c[0] + r[0] * 0.16 + n[0] * 0.021, c[1] + r[1] * 0.16 + n[1] * 0.021, 1.92),
              (c[0] + r[0] * 0.16 + n[0] * 0.021, c[1] + r[1] * 0.16 + n[1] * 0.021, 3.13), (c[0] - r[0] * 0.16 + n[0] * 0.021, c[1] - r[1] * 0.16 + n[1] * 0.021, 3.13)]
-        C.signquad(sid, V)
+        C.signquad(sid, V, facing=(n[0], n[1], 0.0))
     POLES.append(dict(x=x, y=y, across=across))
 
 def catenary(C, a, b, sag, n=14):
@@ -182,7 +182,7 @@ def signals(C):
                     sid = C.sign(64, 64, "ped", red=(k == 0), on=(k == 0) == bool(on))
                     c0 = (bx + N3[0] * f, by + N3[1] * f)
                     V = [(c0[0] + r[0] * 0.14, c0[1] + r[1] * 0.14, zz - 0.15), (c0[0] - r[0] * 0.14, c0[1] - r[1] * 0.14, zz - 0.15), (c0[0] - r[0] * 0.14, c0[1] - r[1] * 0.14, zz + 0.15), (c0[0] + r[0] * 0.14, c0[1] + r[1] * 0.14, zz + 0.15)]
-                    C.signquad(sid, V)
+                    C.signquad(sid, V, facing=(N3[0], N3[1], 0.0))
             # 通り名の標識（架空。青地に白）
             nm = "白鷺通" if sy > 0 else "朧辻通"
             sid = C.sign(320, 96, "street", text=nm, sub="Shirasagi-dori" if sy > 0 else "Oborotsuji-dori")
@@ -190,7 +190,7 @@ def signals(C):
             for s in (1, -1):
                 xx = px + s * 0.026
                 V = [(xx, py - 0.82 * s, 3.27), (xx, py + 0.82 * s, 3.27), (xx, py + 0.82 * s, 3.71), (xx, py - 0.82 * s, 3.71)]
-                C.signquad(sid, V)
+                C.signquad(sid, V, facing=(float(s), 0.0, 0.0))
 
 def mirror(C, x, y, N):
     M = MI["metal"]; ang = math.atan2(N[1], N[0])
@@ -214,7 +214,7 @@ def stop_sign(C, x, y, N):
     e = (N[0] * 0.006, N[1] * 0.006, 0)
     V = [add((c[0] - r[0] * 0.22, c[1] - r[1] * 0.22, 2.62), e), add((c[0] + r[0] * 0.22, c[1] + r[1] * 0.22, 2.62), e), add((c[0] + r[0] * 0.22, c[1] + r[1] * 0.22, 2.88), e), add((c[0] - r[0] * 0.22, c[1] - r[1] * 0.22, 2.88), e)]
     if (V[1][0] - V[0][0]) * N[1] - (V[1][1] - V[0][1]) * N[0] > 0: V = [V[1], V[0], V[3], V[2]]
-    C.signquad(sid, V)
+    C.signquad(sid, V, facing=(N[0], N[1], 0.0))
 
 def vending(C, p, N):
     M = MI["metal"]; ang = math.atan2(N[1], N[0]) - math.pi / 2
@@ -228,7 +228,7 @@ def vending(C, p, N):
     c = (p[0] + N[0] * f, p[1] + N[1] * f)
     V = [(c[0] - r[0] * 0.46, c[1] - r[1] * 0.46, 0.12), (c[0] + r[0] * 0.46, c[1] + r[1] * 0.46, 0.12), (c[0] + r[0] * 0.46, c[1] + r[1] * 0.46, 1.84), (c[0] - r[0] * 0.46, c[1] - r[1] * 0.46, 1.84)]
     V = [V[1], V[0], V[3], V[2]] if (N[0] * (V[1][1] - V[0][1]) - N[1] * (V[1][0] - V[0][0])) > 0 else V
-    C.signquad(sid, V)
+    C.signquad(sid, V, facing=(N[0], N[1], 0.0))
     # 横の空き缶入れ
     q = (p[0] + r[0] * 0.75 + N[0] * 0.1, p[1] + r[1] * 0.75 + N[1] * 0.1)
     C.gbegin(ang); C.cyl((q[0], q[1], 0.0), (q[0], q[1], 0.75), 0.2, 10, M, (0.85, 0.85, 0.82), 0.6, own=False); C.gend("hi")

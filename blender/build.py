@@ -171,6 +171,10 @@ BIN = 1024   # 焼き付けは 1024px の区画（bin）ごとに行う（Blende
 def pack_charts(charts):
     """chart を 1024px の bin に棚詰めし、bin を 4×4 でページ（4096px）に並べる。返り値：chart ごとの (page, x, y, bin)"""
     sz = []
+    # v6.18：区画（1018px）に入らない chart（長さ 185m の縁石など 24個）は密度を下げて収める。
+    # v6.16 は大きさだけ切り詰めて座標はそのままだったので、焼き付けの座標がとなりの chart にはみ出していた
+    for c in charts:
+        c[2] = min(c[2], (BIN - 2 * PAD - 2) / max(c[0], c[1]))
     for w, h, rho in charts:
         sz.append((min(BIN - 2 * PAD, max(2, math.ceil(w * rho) + 1)), min(BIN - 2 * PAD, max(2, math.ceil(h * rho) + 1))))
     order = sorted(range(len(charts)), key=lambda i: (-sz[i][1], -sz[i][0]))
@@ -208,12 +212,21 @@ def build_scene():
     place, npages, nbins = pack_charts(C.charts); log("lightmap pages", npages, "bins", nbins)
     prep_textures()
     mats = [make_material(i, sp) for i in range(len(MATS))]
-    # 面をオブジェクトごとに分ける：(ページ, 区画, 詳細か)
-    buckets = {}
+    # 面をオブジェクトごとに分ける：(ページ, 区画, 種類)。種類 m＝本体、d＝細かい部品、n＝焼き付けのときに隠す細かい部品
+    # v6.18：n は、地面に貼った模様（補修跡・白線など。地面と同じ高さに重なり、焼き付けで地面をふさいで真っ黒な帯になっていた）、
+    # 看板の絵、C.nobake に入れた部品（看板の箱・袖看板・室外機）
+    def nob(fi, f):
+        if not f[7]: return False
+        if fi in C.nobake or f[4] == MI["sign"]: return True
+        V = f[0]; from citygen import fnormal
+        return max(v[2] for v in V) < 0.15 and fnormal(V)[2] > 0.9
+    buckets = {}; nnb = 0
     for fi, f in enumerate(C.faces):
         V = f[0]; cx = sum(v[0] for v in V) / len(V); cy = sum(v[1] for v in V) / len(V)
         cell = (int(math.floor(cx / CELL)), int(math.floor(cy / CELL)))
-        k = (place[f[3]][0], cell, bool(f[7])); buckets.setdefault(k, []).append(fi)
+        kind = "m" if not f[7] else ("n" if nob(fi, f) else "d"); nnb += kind == "n"
+        k = (place[f[3]][0], cell, kind); buckets.setdefault(k, []).append(fi)
+    log("faces hidden while baking", nnb)
     col = bpy.data.collections.new("CITY"); scene.collection.children.link(col)
     for (pg, cell, det), idx in sorted(buckets.items()):
         verts = []; faces = []; uv0 = []; uv2 = []; cols = []; ages = []; drips = []; mids = []
@@ -238,8 +251,8 @@ def build_scene():
         for m in mats: me.materials.append(m)
         me.polygons.foreach_set("material_index", np.array(mids, dtype=np.int32))
         me.validate(); me.update()
-        ob = bpy.data.objects.new("P%d_%d_%d_%s" % (pg, cell[0], cell[1], "d" if det else "m"), me); col.objects.link(ob)
-        ob["page"] = pg; ob["detail"] = det
+        ob = bpy.data.objects.new("P%d_%d_%d_%s" % (pg, cell[0], cell[1], det), me); col.objects.link(ob)
+        ob["page"] = pg; ob["detail"] = det != "m"; ob["nobake"] = det == "n"
     # 焼き付け用：本体の面を bin ごとのオブジェクトにも作る（ふだんは描かない。焼くときだけ本体と入れ替える）
     bcol = bpy.data.collections.new("BAKE"); scene.collection.children.link(bcol)
     bins = {}
@@ -317,7 +330,8 @@ def bake(samples):
     npages = int(sc.get("npages", 1)); nbins = int(sc.get("nbins", 1)); per = (PAGE // BIN) ** 2; nb = PAGE // BIN
     mains = [o for o in sc.objects if o.type == "MESH" and "page" in o and not o.get("detail")]
     binobs = {o["bin"]: o for o in sc.objects if o.type == "MESH" and "bin" in o}
-    for o in mains: o.hide_render = True
+    nobs = [o for o in sc.objects if o.type == "MESH" and o.get("nobake")]
+    for o in mains + nobs: o.hide_render = True
     for o in binobs.values():
         o.hide_render = False; o.data.uv_layers.active = o.data.uv_layers["LM"]   # 焼き付けは「選ばれている UV」に書くので、ライトマップの UV を選ぶ
     pages = [np.zeros((PAGE, PAGE, 3), np.float32) for _ in range(npages)]
@@ -335,7 +349,7 @@ def bake(samples):
         pg, k = divmod(b, per); bx, by = k % nb, k // nb
         pages[pg][by * BIN:(by + 1) * BIN, bx * BIN:(bx + 1) * BIN] = a
         log("bake bin", b, len(o.data.polygons), "faces", round(time.time() - t, 1), "s")
-    for o in mains: o.hide_render = False
+    for o in mains + nobs: o.hide_render = False
     for o in binobs.values(): o.hide_render = True
     for pg, a in enumerate(pages):
         im = bpy.data.images.new("lm_p%d" % pg, PAGE, PAGE, float_buffer=True)
