@@ -4,6 +4,7 @@
   "$B" -b --factory-startup -P blender/build.py -- scene            # 街を組み立てて blender/out/city.blend に保存（看板の絵も描く）
   "$B" -b blender/out/city.blend -P blender/build.py -- still [view…] [samples]   # Cycles の静止画（shots/blender-trial/<view>_a.png）
   "$B" -b blender/out/city.blend -P blender/build.py -- bake [samples]           # ライトマップを焼く（blender/out/lm_p<k>.exr）
+  "$B" -b blender/out/city.blend -P blender/build.py -- bake sun [samples]       # v6.21：晴れの光で焼く（blender/out/lm_sun_p<k>.exr と空 sky_sun.exr。city.blend は曇りのまま）
   "$B" -b blender/out/city.blend -P blender/build.py -- export                   # game/fict3d/ に glb とテクスチャを書き出す
 """
 import sys, os, math, time, json
@@ -325,8 +326,44 @@ def still(names, samples, half=False, suffix="_a"):
         t = time.time(); bpy.ops.render.render(write_still=True); log("still", nm, round(time.time() - t, 1), "s")
 
 # ---------- 焼き付け ----------
-def bake(samples):
-    sc = bpy.context.scene; setup_cycles(sc, samples); set_mode(0); sc.cycles.use_denoising = False
+# ---------- v6.21 段階4：晴れ ----------
+SUN_ELEV = 42.0; SUN_AZ = 140.0   # 太陽の高さと向き（度。向きは +x から左回り。140° で南東の空から通りに斜めの影が落ちる）
+SUN_RATIO = 4.0                    # 太陽の光（真上から受けたときの明るさ）÷ 空からの光（水平な面が受ける明るさ）
+
+def sun_world(sc):
+    """晴れの空（Blender の空の計算・太陽の円盤なし）と、それに合わせた太陽の光。空の全天球の絵（sky_sun.exr）も書き出す"""
+    w = bpy.data.worlds.new("SKY_SUN"); w.use_nodes = True; nt = w.node_tree; nt.nodes.clear()
+    sk = nt.nodes.new("ShaderNodeTexSky"); sk.sky_type = "MULTIPLE_SCATTERING"; sk.sun_disc = False
+    sk.sun_elevation = math.radians(SUN_ELEV); sk.sun_rotation = math.radians(90.0 - SUN_AZ)   # 空の太陽の方角＝90°−回転（実測）
+    bg = nt.nodes.new("ShaderNodeBackground"); out = nt.nodes.new("ShaderNodeOutputWorld")
+    nt.links.new(sk.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0]); sc.world = w
+    # 空の全天球の絵：ゲームの skyLin（fict3d.js）の向きで撮る。Blender の環境テクスチャとは 180° ずれている（実測。曇りの空は一様なので見た目に出ない）。街を隠して、全天球のカメラで撮る
+    hidden = [o for o in sc.objects if not o.hide_render]
+    for o in hidden: o.hide_render = True
+    cam = bpy.data.objects.new("PANOCAM", bpy.data.cameras.new("PANOCAM")); sc.collection.objects.link(cam)
+    cam.data.type = "PANO"; cam.data.panorama_type = "EQUIRECTANGULAR"; cam.location = (0, 0, 0); cam.rotation_euler = (math.pi / 2, 0, math.pi / 2)
+    sc.camera = cam; sc.render.resolution_x = 2048; sc.render.resolution_y = 1024; sc.render.resolution_percentage = 100
+    sc.cycles.samples = 16; sc.cycles.use_denoising = False; sc.render.image_settings.file_format = "OPEN_EXR"; sc.render.filepath = os.path.join(OUT, "sky_sun.exr")
+    bpy.ops.render.render(write_still=True)
+    for o in hidden: o.hide_render = False
+    im = bpy.data.images.load(os.path.join(OUT, "sky_sun.exr")); W, H = im.size
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(H, W, 4)[:, :, :3]; bpy.data.images.remove(im)
+    # 水平な面が空から受ける明るさ E = Σ L cosθ dω（上半分）
+    el = (np.arange(H) + 0.5) / H * math.pi - math.pi / 2   # 行 0 が下（-90°）
+    wgt = (np.sin(np.clip(el, 0, None)) * np.cos(el))[:, None] * (2 * math.pi / W) * (math.pi / H)
+    E = float((a.mean(2) * wgt).sum()); log("sky irradiance", round(E, 4))
+    sun = bpy.data.objects.new("SUN", bpy.data.lights.new("SUN", "SUN")); sc.collection.objects.link(sun)
+    sun.data.energy = SUN_RATIO * E; sun.data.angle = math.radians(0.6); sun.data.color = (1.0, 0.96, 0.9)
+    az, elv = math.radians(SUN_AZ), math.radians(SUN_ELEV)
+    from mathutils import Vector
+    d = Vector((math.cos(az) * math.cos(elv), math.sin(az) * math.cos(elv), math.sin(elv)))   # 太陽の方向（地面から太陽へ）
+    sun.rotation_mode = "QUATERNION"; sun.rotation_quaternion = (-d).to_track_quat("-Z", "Y")
+    json.dump({"irradiance": E, "sun": SUN_RATIO * E, "dir": list(d), "elev": SUN_ELEV, "az": SUN_AZ}, open(os.path.join(OUT, "sun.json"), "w"))
+
+def bake(samples, sun=False):
+    sc = bpy.context.scene
+    if sun: sun_world(sc)
+    setup_cycles(sc, samples); set_mode(0); sc.cycles.use_denoising = False
     sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 0; sc.cycles.max_bounces = 3
     sc.render.bake.margin = 4; sc.render.bake.margin_type = "EXTEND"; sc.render.bake.use_pass_direct = True; sc.render.bake.use_pass_indirect = True; sc.render.bake.use_pass_color = True
     npages = int(sc.get("npages", 1)); nbins = int(sc.get("nbins", 1)); per = (PAGE // BIN) ** 2; nb = PAGE // BIN
@@ -356,7 +393,7 @@ def bake(samples):
     for pg, a in enumerate(pages):
         im = bpy.data.images.new("lm_p%d" % pg, PAGE, PAGE, float_buffer=True)
         im.pixels.foreach_set(np.concatenate([a, np.ones((PAGE, PAGE, 1), np.float32)], 2).ravel())
-        im.filepath_raw = os.path.join(OUT, "lm_p%d.exr" % pg); im.file_format = "OPEN_EXR"; im.save()
+        im.filepath_raw = os.path.join(OUT, ("lm_sun_p%d.exr" if sun else "lm_p%d.exr") % pg); im.file_format = "OPEN_EXR"; im.save()
     log("bake total", round(time.time() - t0, 1), "s")
 
 if __name__ == "__main__":
@@ -367,6 +404,6 @@ if __name__ == "__main__":
         names = [a for a in argv[1:] if a in VIEWS] or list(VIEWS); smp = [int(a) for a in argv[1:] if a.isdigit()]
         still(names, smp[0] if smp else 256, half="half" in argv, suffix="_a" if "half" not in argv else "_test")
     elif step == "bake":
-        smp = [int(a) for a in argv[1:] if a.isdigit()]; bake(smp[0] if smp else 256)
+        smp = [int(a) for a in argv[1:] if a.isdigit()]; bake(smp[0] if smp else 256, sun="sun" in argv)
     elif step == "export":
         import export3d; export3d.run()

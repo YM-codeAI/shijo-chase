@@ -52,10 +52,10 @@ def atlas(T):
         A[r * T:(r + 1) * T, c * T:(c + 1) * T] = tile   # 行 0 が下：番号 0〜3 が一番下の段
     return A
 
-def lightmaps():
+def lightmaps(name="lm_p%d.exr"):
     sc = bpy.context.scene; npg = int(sc.get("npages", 1)); arrs = []
     for k in range(npg):
-        a = load_arr(os.path.join(OUT, "lm_p%d.exr" % k))[:, :, :3]
+        a = load_arr(os.path.join(OUT, name % k))[:, :, :3]
         # 少しだけぼかす（焼き付けの粒を減らす。chart の周りは 3px 以上の余白と広げた縁がある）
         b = a.copy()
         for ax in (0, 1):
@@ -132,6 +132,20 @@ def run():
     sizes["sky_pc.jpg"] = save_rgb(sk, os.path.join(GAME, "sky_pc.jpg"), 85)
     sizes["sky_sp.jpg"] = save_rgb(resize(sk, 1024, 512), os.path.join(GAME, "sky_sp.jpg"), 80)
     meta["exposure"] = build.EXPOSURE; meta["tilePad"] = TILE_PAD
+    # v6.21 段階4：晴れ（bake sun があれば）。明るさは「上位 0.3% の明るさが 1.8」になるように露出を合わせ、空の絵も同じ露出で書き出す
+    if os.path.exists(os.path.join(OUT, "lm_sun_p0.exr")) and os.path.exists(os.path.join(OUT, "sky_sun.exr")):
+        sarrs, raw = lightmaps("lm_sun_p%d.exr"); e = 1.8 / (raw * 0.95); out_scale = 1.9
+        for k, a in enumerate(sarrs):
+            enc = srgb(a * e / out_scale); H, W = enc.shape[:2]
+            sizes["lm%d_sun_pc.jpg" % k] = save_rgb(enc, os.path.join(GAME, "lm%d_sun_pc.jpg" % k), 88)
+            sizes["lm%d_sun_sp.jpg" % k] = save_rgb(resize(enc, W // 2, H // 2), os.path.join(GAME, "lm%d_sun_sp.jpg" % k), 85)
+        sky = load_arr(os.path.join(OUT, "sky_sun.exr"))[:, :, :3] * e
+        hor = sky[500:540].reshape(-1, 3).mean(0)
+        sizes["sky_sun_pc.jpg"] = save_rgb(srgb(sky), os.path.join(GAME, "sky_sun_pc.jpg"), 85)
+        sizes["sky_sun_sp.jpg"] = save_rgb(resize(srgb(sky), 1024, 512), os.path.join(GAME, "sky_sun_sp.jpg"), 80)
+        sj = json.load(open(os.path.join(OUT, "sun.json")))
+        meta["sun"] = {"lmScale": out_scale, "horizon": [float(x) for x in hor], "dir": sj["dir"], "exposure": e}
+        log("sun exposure", e)
     n, tris = geometry(os.path.join(GAME, "city.glb")); sizes["city.glb"] = os.path.getsize(os.path.join(GAME, "city.glb"))
     meta["objects"] = n; meta["triangles"] = tris
     w = json.load(open(os.path.join(OUT, "wires.json")))
