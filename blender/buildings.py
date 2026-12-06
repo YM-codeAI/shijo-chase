@@ -440,6 +440,20 @@ def roof_flat(C, F, H, t0=0.0, para=(0.9, 0.2), mat=None, tint=None, big=False, 
         p = F.P(C.rr(1, F.w - 1), C.rr(1, F.d - 1)); C.cyl((p[0], p[1], H), (p[0], p[1], H + 4.0), 0.025, 5, MI["metal"], (0.6, 0.6, 0.6), own=False, rho="lo")
         for z in (3.2, 3.6, 3.9): C.beam((p[0] - F.u[0] * 0.6, p[1] - F.u[1] * 0.6, H + z), (p[0] + F.u[0] * 0.6, p[1] + F.u[1] * 0.6, H + z), 0.02, MI["metal"], (0.7, 0.7, 0.7))
 
+def roof_gable_metal(C, F, H):
+    """v6.18 段階3：トタンの切妻屋根（棟は間口に平行。前後に 0.3m 軒を出す）"""
+    rise = min(2.2, F.d * 0.16); tint = C.pick([(0.35, 0.45, 0.6), (0.6, 0.25, 0.2), (0.55, 0.55, 0.53), (0.45, 0.35, 0.28), (0.3, 0.42, 0.35)])
+    P = lambda a, t, z: (F.P(a, t)[0], F.P(a, t)[1], z)
+    m = F.d / 2; ov = 0.3; dz = rise * ov / m
+    for t0, t1 in ((-ov, m), (F.d + ov, m)):
+        V = up_quad([P(-0.15, t0, H - dz), P(F.w + 0.15, t0, H - dz), P(F.w + 0.15, t1, H + rise), P(-0.15, t1, H + rise)])
+        C.own(V, MI["corr"], tint, 0.8, "lo"); C.own(V[::-1], MI["corr"], tuple(v * 0.6 for v in tint), 0.8, "lo")   # 裏（軒下）
+    from citygen import fnormal, dot
+    for a, sg in ((0.0, -1), (F.w, 1)):   # 妻の三角（壁の続き）
+        T = [P(a, 0.0, H), P(a, F.d, H), P(a, m, H + rise)]
+        if dot(fnormal(T), (F.u[0] * sg, F.u[1] * sg, 0.0)) < 0: T = T[::-1]
+        C.face(T, MI["mortar"], (0.8, 0.8, 0.78), 0.7, None, None)
+
 def floors(C, nF, gf, fh):
     return [0.0] + [gf + k * fh for k in range(nF)]
 
@@ -543,18 +557,36 @@ def tower(C, L, kind):
             front += ground_shop(C, F, gf, "glass" if kind == "office" else "mix", shopcat)
         # 上の階
         if kind == "office":
-            bay = C.rr(3.0, 4.2); nb = max(1, int((F.w - 0.6) / bay)); bw = (F.w - 0.6) / nb; ribbon = C.chance(0.35)
+            # v6.18 段階3：窓の割り付けを4通りに（柱間ごとの窓・横長の帯・ガラスの壁・縦長の窓）
+            style = C.pick(["punch", "punch", "ribbon", "curtain", "vertical"])
+            bay = C.rr(3.0, 4.2); nb = max(1, int((F.w - 0.6) / bay)); bw = (F.w - 0.6) / nb
+            nv = max(2, int((F.w - 0.8) / C.rr(1.2, 1.7))); vw = (F.w - 0.8) / nv
             for k in range(1, nF):
                 z = fl[k]
-                if ribbon:
+                if style == "ribbon":
                     front.append(dict(s0=0.5, s1=F.w - 0.5, z0=z + 0.8, z1=z + fh - 0.5, d=0.12, fill=fill_sash("fix" if C.chance(0.3) else "slide", sash), ck=ck))
+                elif style == "curtain":
+                    front.append(dict(s0=0.25, s1=F.w - 0.25, z0=z + 0.12, z1=z + fh - 0.12, d=0.06, fill=fill_sash("slide", sash, transom=True), ck=ck, drip=False))
+                elif style == "vertical":
+                    for b in range(nv):
+                        a = 0.4 + b * vw; front.append(dict(s0=a + 0.3, s1=a + vw - 0.3, z0=z + 0.5, z1=z + fh - 0.35, d=0.2, fill=fill_sash("fix", sash), ck=ck))
                 else:
                     for b in range(nb):
                         a = 0.3 + b * bw; front.append(dict(s0=a + 0.35, s1=a + bw - 0.35, z0=z + 0.85, z1=z + fh - 0.55, d=0.15, fill=fill_sash("slide", sash), ck=ck))
         elif kind == "zakkyo":
+            # v6.18 段階3：1つ窓（位置がばらばら）・2つ窓・横長の帯
+            style = C.pick(["one", "one", "two", "band"])
             for k in range(1, nF):
-                z = fl[k]; ww = min(F.w - 1.6, C.rr(1.8, 3.6)); a = C.rr(0.6, max(0.61, F.w - ww - 1.4))
-                front.append(dict(s0=a, s1=a + ww, z0=z + 0.75, z1=z + fh - 0.55, d=0.13, fill=fill_sash("slide", sash, grill=C.chance(0.2)), ck=ck))
+                z = fl[k]
+                if style == "two" and F.w > 6:
+                    ww = min(1.6, F.w / 2 - 1.0)
+                    for j in range(2):
+                        a = (j + 0.5) * F.w / 2 - ww / 2; front.append(dict(s0=a, s1=a + ww, z0=z + 0.8, z1=z + fh - 0.6, d=0.13, fill=fill_sash("slide", sash, grill=C.chance(0.2)), ck=ck))
+                elif style == "band":
+                    front.append(dict(s0=0.6, s1=F.w - 0.6, z0=z + 0.9, z1=z + fh - 0.7, d=0.1, fill=fill_sash("slide", sash), ck=ck))
+                else:
+                    ww = min(F.w - 1.6, C.rr(1.8, 3.6)); a = C.rr(0.6, max(0.61, F.w - ww - 1.4))
+                    front.append(dict(s0=a, s1=a + ww, z0=z + 0.75, z1=z + fh - 0.55, d=0.13, fill=fill_sash("slide", sash, grill=C.chance(0.2)), ck=ck))
         elif kind in ("shop", "filler"):
             for k in range(1, nF):
                 z = fl[k]; nwin = 1 if F.w < 6 else 2
@@ -645,9 +677,14 @@ def tower(C, L, kind):
             if C.chance(0.6): seams(C, Ws, p1s, Ls, 0.0, H, every=C.pick([0.9, 1.8, 2.7]), col=tuple(c * 0.85 for c in stint))
             if kind in ("zakkyo", "office") and C.chance(0.35) and nF >= 4 and Ls > 8 and nm == ("left" if C.chance(0.5) else "right"):
                 side_stair(C, Ws, p1s, Ls - 4.2, H - 0.5, fh, gf)
-    roof_flat(C, F, H, t0=0.0, mat=MI[fmat] if fmat in ("mortar", "beige", "rc") else MI["mortar"], tint=tint if fmat in ("mortar", "beige", "rc") else stint, big=kind == "office", eq=not filler or C.chance(0.4))
+    # v6.18 段階3：低い店の一部はトタンの切妻屋根。事務所の一部は屋上の縁を高く厚く（冠のような帯）
+    if kind == "shop" and nF <= 3 and C.chance(0.45):
+        roof_gable_metal(C, F, H)
+    else:
+        para = (C.rr(1.3, 1.8), 0.3) if kind == "office" and C.chance(0.3) else (0.9, 0.2)
+        roof_flat(C, F, H, t0=0.0, para=para, mat=MI[fmat] if fmat in ("mortar", "beige", "rc") else MI["mortar"], tint=tint if fmat in ("mortar", "beige", "rc") else stint, big=kind == "office", eq=not filler or C.chance(0.4))
     # 屋上の看板（架空の広告）
-    if kind in ("zakkyo", "office") and not L.end and C.chance(0.25) and F.w > 6:
+    if kind in ("zakkyo", "office", "shop") and not L.end and C.chance(0.3) and F.w > 6 and nF >= 3:
         ad_on_roof(C, F, H)
     return H
 

@@ -82,17 +82,20 @@ def build_layout(seed=1234):
                     if any(band_out(e, x, y) < -0.05 for e in es): return False
         return not any(sat(s, L.poly) for L in LOTS)
     def lot_spec(zone):
+        # v6.18 段階3：大通りにも 2〜3階の店と駐車場を混ぜ、階数の幅を広げる（スカイラインを凸凹に）
         if zone == "main":
-            t = pick(["office", "office", "mansion", "mansion", "zakkyo", "zakkyo", "zakkyo"])
-            if t == "office": return dict(type=t, w=rr(12, 22), d=rr(16, 26), nF=ri(6, 10))
-            if t == "mansion": return dict(type=t, w=rr(12, 19), d=rr(13, 17), nF=ri(6, 10))
-            return dict(type=t, w=rr(6.5, 10.5), d=rr(14, 20), nF=ri(5, 8))
+            t = pick(["office", "office", "mansion", "mansion", "zakkyo", "zakkyo", "zakkyo", "shop", "shop", "parking"])
+            if t == "office": return dict(type=t, w=rr(12, 22), d=rr(16, 26), nF=ri(4, 12))
+            if t == "mansion": return dict(type=t, w=rr(12, 19), d=rr(13, 17), nF=ri(5, 11))
+            if t == "shop": return dict(type=t, w=rr(6, 11), d=rr(10, 15), nF=ri(2, 3))
+            if t == "parking": return dict(type=t, w=rr(10, 14), d=rr(10, 14))
+            return dict(type=t, w=rr(6.5, 10.5), d=rr(14, 20), nF=ri(3, 8))
         if zone == "mid":
             t = pick(["zakkyo", "zakkyo", "zakkyo", "shop", "shop", "office", "mansion"])
-            if t == "zakkyo": return dict(type=t, w=rr(6, 10), d=rr(12, 18), nF=ri(5, 8))
-            if t == "shop": return dict(type=t, w=rr(6, 11), d=rr(10, 15), nF=ri(3, 4))
-            if t == "office": return dict(type=t, w=rr(10, 16), d=rr(14, 20), nF=ri(5, 8))
-            return dict(type=t, w=rr(10, 15), d=rr(12, 16), nF=ri(5, 8))
+            if t == "zakkyo": return dict(type=t, w=rr(6, 10), d=rr(12, 18), nF=ri(3, 8))
+            if t == "shop": return dict(type=t, w=rr(6, 11), d=rr(10, 15), nF=ri(2, 4))
+            if t == "office": return dict(type=t, w=rr(10, 16), d=rr(14, 20), nF=ri(4, 9))
+            return dict(type=t, w=rr(10, 15), d=rr(12, 16), nF=ri(4, 8))
         if zone == "narrow":
             r = R.random()
             if r < 0.68: return dict(type="machiya", w=rr(5.2, 8.2), d=rr(11, 15))

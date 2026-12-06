@@ -186,9 +186,9 @@ def signals(C):
             # 通り名の標識（架空。青地に白）
             nm = "白鷺通" if sy > 0 else "朧辻通"
             sid = C.sign(320, 96, "street", text=nm, sub="Shirasagi-dori" if sy > 0 else "Oborotsuji-dori")
-            C.gbegin(0.0); C.box((px, py, 3.25), math.pi / 2, 1.7, 0.05, 0.48, M, (0.25, 0.4, 0.7), 0.4, bottom=True); C.gend("hi")
+            C.gbegin(0.0); C.box((px, py, 3.25), math.pi / 2, 1.7, 0.05, 0.48, M, (0.25, 0.4, 0.7), 0.4, bottom=True, skip=("-y", "+y")); C.gend("hi")   # v6.18：表裏は文字の面だけ（1mm の重なりで文字がつぶれていた）
             for s in (1, -1):
-                xx = px + s * 0.026
+                xx = px + s * 0.025
                 V = [(xx, py - 0.82 * s, 3.27), (xx, py + 0.82 * s, 3.27), (xx, py + 0.82 * s, 3.71), (xx, py - 0.82 * s, 3.71)]
                 C.signquad(sid, V, facing=(float(s), 0.0, 0.0))
 
