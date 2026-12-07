@@ -4,6 +4,8 @@ plateau/raw/
 .wrangler/
 .env
 .env.*
+blender/assets/
+blender/out/
 CLAUDE.md
 prompts/
 shots/
