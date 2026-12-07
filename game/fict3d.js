@@ -3,7 +3,7 @@
 // - 形は fict3d/city.glb（Draco で圧縮）。色は「素材の絵（アトラス）× 頂点の色味 × 焼き付けた明るさ（ライトマップ）」をシェーダーで掛けるだけ。光の計算はしない
 // - スマホ（指で操作する端末）と ?q=1 は、テクスチャを半分の大きさにした *_sp.jpg を読む
 // - three.js r128 用の GLTFLoader・DRACOLoader を CDN から読む（three.js 本体と同じ r128）
-// - v6.21：?sky=sun で晴れの焼き付け（lm*_sun_*.jpg・sky_sun_*.jpg、meta.sun）。v6.22 から晴れが標準で、?sky=cloud で曇り（?sky=sun も晴れ）
+// - v6.21：晴れの焼き付け（lm*_sun_*.jpg・sky_sun_*.jpg）。v6.23 から晴れだけ（曇りのファイルと ?sky=cloud はやめた。?sky= を付けても晴れ）
 (function () {
 "use strict";
 const T = THREE, BASE = "fict3d/", CDN = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
@@ -54,34 +54,30 @@ const SKY_FS = COMMON + `in vec3 vDir; out vec4 outColor; uniform vec3 fogLin;
 void main(){ vec3 d = normalize(vDir); vec3 c = d.y > 0.0 ? skyLin(d) : fogLin; c = mix(c, fogLin, smoothstep(0.12, 0.0, d.y) * 0.85); outColor = vec4(toSRGB(c), 1.0); }`;
 
 function build(ctx) {
-  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc", wantSun = new URLSearchParams(location.search).get("sky") !== "cloud";   // v6.22：晴れが標準。?sky=cloud で曇り
+  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc";
   const st = {ready: false, error: null, t0: performance.now(), loadMs: 0, bytes: 0};
   const group = new T.Group(); group.name = "fict3d"; scene.add(group);
-  // 曇りの昼：霧と光（鬼・アイテムなど動く物の明るさを、焼き付けた街に合わせる）
-  const fogc = new T.Color(0xb9bec4); scene.background = fogc.clone(); scene.fog = new T.Fog(fogc.getHex(), 70, 260);
-  scene.traverse(o => { if (o.isHemisphereLight) { o.color.set(0xdfe4ea); o.groundColor.set(0x5b5852); o.intensity = 0.95; } if (o.isDirectionalLight) { o.color.set(0xf2f0ea); o.intensity = 0.35; o.position.set(-30, 120, 40); } });
+  // 晴れの昼：霧は遠く薄く（110〜380m）。色は meta.json を読んでから地平線の色に合わせる
+  const fogc = new T.Color(0xb9bec4); scene.background = fogc.clone(); scene.fog = new T.Fog(fogc.getHex(), 110, 380);
   const uni = {atlas: {value: null}, lm: {value: null}, signs: {value: null}, sky: {value: null}, lmScale: {value: 1}, pad: {value: 32 / 1024},
-    fogNear: {value: 70}, fogFar: {value: 260}, fogLin: {value: new T.Vector3(0.48, 0.52, 0.56)}, camPos: {value: new T.Vector3()}};
+    fogNear: {value: 110}, fogFar: {value: 380}, fogLin: {value: new T.Vector3(0.48, 0.52, 0.56)}, camPos: {value: new T.Vector3()}};
   const tl = new T.TextureLoader();
   const tex = (name, mip) => new Promise((res, rej) => tl.load(BASE + name, t => { t.flipY = false; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.anisotropy = ctx.maxAni || 4;
     if (!mip) { t.generateMipmaps = false; t.minFilter = T.LinearFilter; } t.needsUpdate = true; res(t); }, undefined, rej));
   const fetchJSON = name => fetch(BASE + name).then(r => { if (!r.ok) throw new Error(name + " " + r.status); return r.json(); });
   const mats = [];
   st.promise = Promise.all([loadScript(CDN + "loaders/GLTFLoader.js"), loadScript(CDN + "loaders/DRACOLoader.js"), fetchJSON("meta.json")]).then(([, , meta]) => {
-    const sun = wantSun && meta.sun ? meta.sun : null; st.sun = !!sun;
-    st.meta = meta; uni.lmScale.value = sun ? sun.lmScale : meta.lmScale; uni.pad.value = meta.tilePad;
-    const h = sun ? sun.horizon.map(v => Math.min(1, v)) : meta.horizon; uni.fogLin.value.set(h[0], h[1], h[2]);
-    if (sun) {   // 晴れ：霧を遠く薄く、動く物（鬼・アイテム）の光を太陽の向きに
-      uni.fogNear.value = 110; uni.fogFar.value = 380; scene.fog.near = 110; scene.fog.far = 380;
-      const d = sun.dir;   // Blender の (x, y, z) → three の (x, z, -y)
-      scene.traverse(o => { if (o.isHemisphereLight) { o.color.set(0xcfe0ff); o.groundColor.set(0x6b6257); o.intensity = 0.7; } if (o.isDirectionalLight) { o.color.set(0xfff2e0); o.intensity = 0.9; o.position.set(d[0] * 100, d[2] * 100, -d[1] * 100); } });
-    }
+    st.sun = true; st.meta = meta; uni.lmScale.value = meta.lmScale; uni.pad.value = meta.tilePad;
+    const h = meta.horizon.map(v => Math.min(1, v)); uni.fogLin.value.set(h[0], h[1], h[2]);
+    // 動く物（鬼・アイテム）の光を太陽の向きに。meta.dir は Blender の (x, y, z) → three の (x, z, -y)
+    const d = meta.dir;
+    scene.traverse(o => { if (o.isHemisphereLight) { o.color.set(0xcfe0ff); o.groundColor.set(0x6b6257); o.intensity = 0.7; } if (o.isDirectionalLight) { o.color.set(0xfff2e0); o.intensity = 0.9; o.position.set(d[0] * 100, d[2] * 100, -d[1] * 100); } });
     const fs = new T.Color().setRGB(...h.map(v => Math.pow(Math.min(1, v), 1 / 2.2))); scene.background = fs; scene.fog.color.copy(fs);
     const draco = new T.DRACOLoader(); draco.setDecoderPath(CDN + "libs/draco/gltf/");
     const gl = new T.GLTFLoader(); gl.setDRACOLoader(draco);
     const glb = new Promise((res, rej) => gl.load(BASE + "city.glb", res, undefined, rej));
-    const lms = []; for (let k = 0; k < meta.pages; k++) lms.push(tex(sun ? `lm${k}_sun${sfx}.jpg` : `lm${k}${sfx}.jpg`, false));
-    return Promise.all([glb, tex(`atlas${sfx}.jpg`, true), tex(`signs${sfx}.jpg`, true), tex(sun ? `sky_sun${sfx}.jpg` : `sky${sfx}.jpg`, false), fetchJSON("wires.json"), Promise.all(lms)]);
+    const lms = []; for (let k = 0; k < meta.pages; k++) lms.push(tex(`lm${k}_sun${sfx}.jpg`, false));
+    return Promise.all([glb, tex(`atlas${sfx}.jpg`, true), tex(`signs${sfx}.jpg`, true), tex(`sky_sun${sfx}.jpg`, false), fetchJSON("wires.json"), Promise.all(lms)]);
   }).then(([g, atlas, signs, sky, wires, lms]) => {
     atlas.wrapS = atlas.wrapT = T.ClampToEdgeWrapping; uni.atlas.value = atlas; uni.signs.value = signs; uni.sky.value = sky;
     const mk = lmt => { const u = T.UniformsUtils.clone(uni); u.lm.value = lmt; u.atlas.value = atlas; u.signs.value = signs; u.sky.value = sky; u.fogLin.value = uni.fogLin.value; u.camPos.value = uni.camPos.value;

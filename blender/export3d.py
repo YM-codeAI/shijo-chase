@@ -120,32 +120,27 @@ def run():
     A = atlas(1024)
     sizes["atlas_pc.jpg"] = save_rgb(A, os.path.join(GAME, "atlas_pc.jpg"), 88)
     sizes["atlas_sp.jpg"] = save_rgb(resize(A, 2048, 2048), os.path.join(GAME, "atlas_sp.jpg"), 85)
-    arrs, scale = lightmaps(); meta["lmScale"] = scale; meta["pages"] = len(arrs)
-    for k, a in enumerate(arrs):
-        e = srgb(a / scale); H, W = e.shape[:2]
-        sizes["lm%d_pc.jpg" % k] = save_rgb(e, os.path.join(GAME, "lm%d_pc.jpg" % k), 88)
-        sizes["lm%d_sp.jpg" % k] = save_rgb(resize(e, W // 2, H // 2), os.path.join(GAME, "lm%d_sp.jpg" % k), 85)
     s = load_arr(os.path.join(OUT, "signs.png"))[:, :, :3]; H, W = s.shape[:2]
     sizes["signs_pc.jpg"] = save_rgb(s, os.path.join(GAME, "signs_pc.jpg"), 88)
     sizes["signs_sp.jpg"] = save_rgb(resize(s, W // 2, H // 2), os.path.join(GAME, "signs_sp.jpg"), 85)
-    sk, hor = sky_image(); meta["horizon"] = [float(x) for x in hor]
-    sizes["sky_pc.jpg"] = save_rgb(sk, os.path.join(GAME, "sky_pc.jpg"), 85)
-    sizes["sky_sp.jpg"] = save_rgb(resize(sk, 1024, 512), os.path.join(GAME, "sky_sp.jpg"), 80)
-    meta["exposure"] = build.EXPOSURE; meta["tilePad"] = TILE_PAD
-    # v6.21 段階4：晴れ（bake sun があれば）。明るさは「上位 0.3% の明るさが 1.8」になるように露出を合わせ、空の絵も同じ露出で書き出す
-    if os.path.exists(os.path.join(OUT, "lm_sun_p0.exr")) and os.path.exists(os.path.join(OUT, "sky_sun.exr")):
-        sarrs, raw = lightmaps("lm_sun_p%d.exr"); e = 1.8 / (raw * 0.95); out_scale = 1.9
-        for k, a in enumerate(sarrs):
-            enc = srgb(a * e / out_scale); H, W = enc.shape[:2]
-            sizes["lm%d_sun_pc.jpg" % k] = save_rgb(enc, os.path.join(GAME, "lm%d_sun_pc.jpg" % k), 88)
-            sizes["lm%d_sun_sp.jpg" % k] = save_rgb(resize(enc, W // 2, H // 2), os.path.join(GAME, "lm%d_sun_sp.jpg" % k), 85)
-        sky = load_arr(os.path.join(OUT, "sky_sun.exr"))[:, :, :3] * e
-        hor = sky[500:540].reshape(-1, 3).mean(0)
-        sizes["sky_sun_pc.jpg"] = save_rgb(srgb(sky), os.path.join(GAME, "sky_sun_pc.jpg"), 85)
-        sizes["sky_sun_sp.jpg"] = save_rgb(resize(srgb(sky), 1024, 512), os.path.join(GAME, "sky_sun_sp.jpg"), 80)
-        sj = json.load(open(os.path.join(OUT, "sun.json")))
-        meta["sun"] = {"lmScale": out_scale, "horizon": [float(x) for x in hor], "dir": sj["dir"], "exposure": e}
-        log("sun exposure", e)
+    meta["tilePad"] = TILE_PAD
+    # v6.21 段階4：晴れ。明るさは「上位 0.3% の明るさが 1.8」になるように露出を合わせ、空の絵も同じ露出で書き出す
+    # v6.23：晴れだけにした（曇りの lm<k>_*.jpg・sky_*.jpg と meta の曇りの値は書き出さない）。先に bake sun が要る。
+    # ファイル名は lm<k>_sun_*.jpg・sky_sun_*.jpg のまま（前の曇りのファイルと同じ名前にすると、ブラウザに残った古い絵を使うおそれがある）
+    if not (os.path.exists(os.path.join(OUT, "lm_sun_p0.exr")) and os.path.exists(os.path.join(OUT, "sky_sun.exr"))):
+        raise SystemExit("bake sun を先に実行する（blender/out/lm_sun_p0.exr・sky_sun.exr が無い）")
+    sarrs, raw = lightmaps("lm_sun_p%d.exr"); e = 1.8 / (raw * 0.95); out_scale = 1.9; meta["pages"] = len(sarrs)
+    for k, a in enumerate(sarrs):
+        enc = srgb(a * e / out_scale); H, W = enc.shape[:2]
+        sizes["lm%d_sun_pc.jpg" % k] = save_rgb(enc, os.path.join(GAME, "lm%d_sun_pc.jpg" % k), 88)
+        sizes["lm%d_sun_sp.jpg" % k] = save_rgb(resize(enc, W // 2, H // 2), os.path.join(GAME, "lm%d_sun_sp.jpg" % k), 85)
+    sky = load_arr(os.path.join(OUT, "sky_sun.exr"))[:, :, :3] * e
+    hor = sky[500:540].reshape(-1, 3).mean(0)
+    sizes["sky_sun_pc.jpg"] = save_rgb(srgb(sky), os.path.join(GAME, "sky_sun_pc.jpg"), 85)
+    sizes["sky_sun_sp.jpg"] = save_rgb(resize(srgb(sky), 1024, 512), os.path.join(GAME, "sky_sun_sp.jpg"), 80)
+    sj = json.load(open(os.path.join(OUT, "sun.json")))
+    meta.update({"lmScale": out_scale, "horizon": [float(x) for x in hor], "dir": sj["dir"], "elev": sj.get("elev"), "az": sj.get("az"), "exposure": e})
+    log("sun exposure", e)
     n, tris = geometry(os.path.join(GAME, "city.glb")); sizes["city.glb"] = os.path.getsize(os.path.join(GAME, "city.glb"))
     meta["objects"] = n; meta["triangles"] = tris
     w = json.load(open(os.path.join(OUT, "wires.json")))
