@@ -168,7 +168,7 @@ h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#s
 <section class="screen on" id="title">
   <h1 class="ttl">ジオ<b>チェイサー</b></h1>
   <p class="ttl-sub">～烏丸四条編～</p>
-  <span class="kari" id="kari">v6.23</span>
+  <span class="kari" id="kari">v6.24</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -258,7 +258,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const dist = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
 const SCREENS = ["title", "settings", "howto", "menu", "res"];
 // v6.8：版の表示。本番（shijo-chase.pages.dev）以外の Cloudflare Pages（プレビュー）では「・プレビュー」、手元では「・ローカル」を付ける
-{ const h = location.hostname, k = $("kari"); if (FICT3D) k.textContent = "架空の街（Blender の試作）v6.23"; else if (FICT) k.textContent = `架空の街の試作 v6.15（seed ${SEED}）`;
+{ const h = location.hostname, k = $("kari"); if (FICT3D) k.textContent = "架空の街 v6.24"; else if (FICT) k.textContent = `架空の街の試作 v6.15（seed ${SEED}）`;
   if (/\.shijo-chase\.pages\.dev$/.test(h)) k.textContent += "・プレビュー"; else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h)) k.textContent += "・ローカル"; }
 function renderBest() {
   let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
@@ -282,8 +282,10 @@ function loadFict() {
     .then(() => FICT_CITY.data(SEED));
 }
 function init() {
-  // v6.23：架空の街はクリア率が低い（自動プレイで約12%）ので、調整が決まるまで「とてもむずかしい」と表示する
-  if (FICT) { ORDER.splice(0, ORDER.length, "F1"); LV.F1 = ["h", "とてもむずかしい"]; MULT.F1 = 1.0; }
+  // v6.24：架空の街 F1 は鬼の設定をマップごとに上書きし（fict.js の oniTune）、自動プレイのクリア 0.35〜0.39（C08 と同じくらい）なので「ふつう」
+  if (FICT) { ORDER.splice(0, ORDER.length, "F1"); LV.F1 = ["n", "ふつう"]; MULT.F1 = 1.0; }
+  // v6.24：マップごとの鬼の設定（架空の街は fict.js の data() の oniTune）。四条烏丸（data.json）には無いので今までどおり
+  if (D.oniTune) Object.assign(ONI_TUNE, D.oniTune);
   pos = D.nodes; adj = pos.map(() => []);
   D.edges.forEach(([a, b, nm, h]) => { const L = Math.hypot(pos[a][0]-pos[b][0], pos[a][1]-pos[b][1]); adj[a].push({to:b, L, nm, h}); adj[b].push({to:a, L, nm, h}); });
   // 歩ける範囲（道の帯）と最寄りの交差点を引くための格子
@@ -302,7 +304,7 @@ function init() {
   // v6.23：四条烏丸のコース選択に架空の街（F1）の札。押すと ?map=fict3d を読み直してコース選択から始める（別の地図：PC 約20MB・スマホ 約13MB）。
   // 架空の街の側には四条烏丸へ戻る札
   $("list").insertAdjacentHTML("beforeend", FICT3D ? `<button class="card" data-go="./"><span class="id">京都</span><span><span class="g">四条烏丸へ戻る</span><br><span class="m">実在の街のコース</span></span><span class="lv e">もどる</span></button>`
-    : FICT ? "" : `<button class="card" data-go="./?map=fict3d&amp;menu=1"><span class="id">F1</span><span><span class="g">月見湯へ行け</span><br><span class="m">架空の街・最短 約425m（${IS_PC ? "約20MB" : "約13MB"}）</span></span><span class="lv h">とてもむずかしい</span></button>`);
+    : FICT ? "" : `<button class="card" data-go="./?map=fict3d&amp;menu=1"><span class="id">F1</span><span><span class="g">月見湯へ行け</span><br><span class="m">架空の街・最短 約425m（${IS_PC ? "約20MB" : "約13MB"}）</span></span><span class="lv n">ふつう</span></button>`);
   $("list").querySelectorAll(".card").forEach(b => b.onclick = () => { if (b.dataset.go) location.href = b.dataset.go; else start(b.dataset.id); });
   renderBest();
   if (FICT && QS.get("menu") === "1") show("menu");

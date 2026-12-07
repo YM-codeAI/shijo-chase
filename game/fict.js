@@ -60,6 +60,9 @@ function data(seed) {
   const sign = (x, y, t) => ({n: near(x, y), t});
   return {pool: [], rgoals: [], pois: [], nodes: N, edges: G.edges, names: NAMES, blds: [], real: [], poles: [], wires: [], cross: [], kanban: [], lamps: [], osm_base: "",
     fict: {seed, signals: [[0, 0]]},
+    // v6.24：このマップだけの鬼の設定（index.html の ONI_TUNE に上書き）。天音さんの決定「案2」：見つける距離を短く、追う速さを 8→7m/s
+    // （F1 は長い直線が多く、遠くから見つかりやすいため。自動プレイのクリア 0.16〜0.18 → 約0.33）
+    oniTune: {near: 20, firstRange: 50, street: 100, vc: 7},
     courses: [{id: "F1", goal: "月見湯", gx: 189, gy: 72, gn, start, oni, L0,
       signs: [sign(0, 0, ["白鷺通・朧辻通"]), sign(0, 72, ["白鷺通・鈴虫町通"]), sign(112, 72, ["鈴虫町通・猫ノ図子"]), sign(121, 0, ["朧辻通・猫ノ図子"]), sign(-75, 0, ["朧辻通・笹舟通"])]}]};
 }
