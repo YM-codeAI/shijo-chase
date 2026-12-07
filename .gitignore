@@ -4,3 +4,6 @@ plateau/raw/
 .wrangler/
 .env
 .env.*
+CLAUDE.md
+prompts/
+shots/

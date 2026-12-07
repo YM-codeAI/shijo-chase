@@ -168,7 +168,7 @@ h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#s
 <section class="screen on" id="title">
   <h1 class="ttl">ジオ<b>チェイサー</b></h1>
   <p class="ttl-sub">～烏丸四条編～</p>
-  <span class="kari" id="kari">v6.15</span>
+  <span class="kari" id="kari">v6.17</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -239,7 +239,10 @@ const ST_MAX = 100, ST_DRAIN = 40 / 3, ST_REGEN = 14, ONI_EVERY = 25, ONI_MAX = 
 const oniHeld = g => !!g.fx.stop || g.grace > g.t;
 // 鬼の見つけ方：近くなら道に関係なく見つける。同じ通りなら遠くからでも見つける。
 // v6.2：最初に見つけるまでは同じ通りでも 80m まで、寄ってくる速さも探すときの速さにする（スタート直後に見つかりすぎないように）
-const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: true, grace: 4, vc: VC, every: ONI_EVERY, max: ONI_MAX};   // ONI_TUNE はローカル確認で切り替えて比べる用
+const SEE_NEAR = 30, SEE_STREET = 140, ONI_TUNE = {firstRange: 80, firstSlow: true, grace: 4, vc: VC, every: ONI_EVERY, max: ONI_MAX,
+  // v6.17：鬼の目と耳。los：見通しの判定（false で v6.15 と同じ＝建物越しでも見つかる）、losStep：線分を調べる間隔（m）、
+  // feel：見通しが無くても気付く距離（角での鉢合わせ）、hearDash：ダッシュの足音が聞こえる距離（0 で切る。壁越しでも聞こえる）
+  near: SEE_NEAR, street: SEE_STREET, los: true, losStep: 1.5, feel: 6, hearDash: 25};   // ONI_TUNE はローカル確認で切り替えて比べる用
 // スコア：速さ（残り時間・近道）とスリル（逃げ切り）の両方を評価。小判で上乗せ
 const MULT = {C10: 1.0, C02: 1.2, C08: 1.2, C07: 1.5, RND: 1.2}, COIN = 100, CHEST = 500, COINS_N = 12;
 const ITEMS = {navi: ["ナビ", "#3ad6ff"], speed: ["加速", "#ffd23a"], heal: ["回復", "#3aff8a"], stop: ["鬼ストップ", "#ff7ad9"]};
@@ -335,6 +338,14 @@ function nodeHalfW(n) {
 // 最寄りの点。周り 60m に無ければ全体から探す（v6.1 までは見つからないと 0 番＝地図の端を返し、進み具合や鬼の追跡が狂っていた）
 function nearestNode(x, y) { let best = -1, bd = 1e9; for (const r of [1, 3]) { for (const i of near(x, y, ngrid, r)) { const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; }
   for (let i = 0; i < pos.length; i++) { if (!LIVE[i]) continue; const d = dist(pos[i], [x, y]); if (d < bd) { bd = d; best = i; } } return best; }
+// v6.17：a から b が見通せるか。線分を losStep（約1.5m）おきに調べ、途中の点がすべて道の帯の中なら見える。
+// 道の帯は sim/fit_roads.py で建物の壁に合わせてあるので、帯から外れる＝建物を通る、とみなせる。
+// 両端は調べない（間近で道の線を離れた鬼が、帯の縁から少し出ていることがあるため）
+function lineOfSight(a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.ceil(Math.hypot(dx, dy) / ONI_TUNE.losStep);
+  for (let i = 1; i < n; i++) if (onRoad(a[0] + dx * i / n, a[1] + dy * i / n) < 0) return false;
+  return true;
+}
 
 // ===== v5：街並みのリアル化（実在の建物・町家・ビル・路面・電柱・袖看板）と、写実寄りの昔話の鬼 =====
 // テクスチャはすべてページ内で描く（外部の画像は読み込めないため）
@@ -1152,7 +1163,7 @@ function buildWorld() {
   goalGroup = new THREE.Group(); signGroup = new THREE.Group(); itemGroup = new THREE.Group(); scene.add(goalGroup, signGroup, itemGroup);
   addEventListener("resize", resize); resize();
   // 確認用：ローカルで開いたとき（localhost・127.0.0.1）だけ、コンソールから __dev() で scene などを見られる。公開版では出ない
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, goalLeft, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__dev = () => ({scene, cam, ren, game, PL, D, pos, adj, start, end, step, dijkstra, nearestNode, onRoad, lineOfSight, goalLeft, where, ONI_TUNE, AU, setGame: v => { game = v; }, setInput: v => { INP = v; }, inputVec, KEYS, setCam: v => { DEVCAM = v; }});
 }
 // 道の上の最短距離（重みつき）
 function dijkstra(src, cutoff) {
@@ -1608,9 +1619,15 @@ function step(dt) {
     if (g.t > WAIT && !oniHeld(g)) {
       const op = where(o), d = dist(pp, op), on = o.b != null ? edgeOf(o.a, o.b).nm : 0;
       // 動き出してすぐ（grace 秒）はまだ見つけない。見つける条件：近い、または同じ通りで一定距離以内
-      const sees = (g.seen > 0 || g.t > WAIT + ONI_TUNE.grace) && (d < SEE_NEAR || (d < (g.seen ? SEE_STREET : ONI_TUNE.firstRange) && sn && sn === on));
+      // v6.17：さらに見通し（lineOfSight）が要る。建物越し・曲がった通りの角の向こうは見えない。ただし feel 以内は見通しが無くても気付く。
+      // 見通しは street 以内の鬼だけ、鬼ごとに 0.1秒に1回調べて使い回す
+      const T = ONI_TUNE, awake = g.seen > 0 || g.t > WAIT + T.grace;
+      if (d < T.street) { if (!(g.t < o.losT)) { o.los = !T.los || lineOfSight(op, pp); o.losT = g.t + 0.1; } } else { o.los = false; o.losT = 0; }
+      const sees = awake && (d < T.feel || ((d < T.near || (d < (g.seen ? T.street : T.firstRange) && sn && sn === on)) && o.los));
       if (sees) { if (o.mode !== "chase") { g.seen++; flash("見つかった！", 1100); spotted(g); } o.mode = "chase"; o.last = nearestNode(g.x, g.y); o.lostT = 0; }
       else if (o.mode === "chase") { o.lostT += dt; if (o.lostT > 1.5) { o.mode = "go"; g.escapes++; flash("鬼をまいた！ +300", 1000); } }
+      // v6.17：耳。ダッシュ中の足音は hearDash 以内なら壁越しでも聞こえる。聞いた鬼は追わずに、その場所（最寄りの点）へ向かう（「見つかった！」は出さない）
+      if (!sees && o.mode !== "chase" && awake && g.dashing && d < T.hearDash) { o.mode = "go"; o.last = nearestNode(g.x, g.y); g.heardT = g.t; }
       if (o.mode === "chase" && d < 18) { // 間近では道の線を離れてまっすぐ迫る
         if (!o.free) o.free = where(o).slice();
         const fx = pp[0] - o.free[0], fy = pp[1] - o.free[1], fl = Math.hypot(fx, fy) || 1;
@@ -1639,7 +1656,7 @@ function step(dt) {
   if (g.grace) { const n = Math.ceil(g.grace - g.t);
     if (n > 0 && n !== g.graceN) { g.graceN = n; flash(`再開まで ${n}`, 1100, "鬼が止まっている間に動ける"); }
     else if (n <= 0) { g.grace = 0; g.graceN = 0; flash("再開！", 700); } }
-  $("state").textContent = oniHeld(g) ? "鬼が止まっている" : chased ? "追われている！" : k > 0 ? "近くに気配…" : "";
+  $("state").textContent = oniHeld(g) ? "鬼が止まっている" : chased ? "追われている！" : g.t - (g.heardT ?? -1e9) < 2 ? "足音を聞かれた…" : k > 0 ? "近くに気配…" : "";
 }
 
 // ゴールまでの残りの道のり（いまいる道の両端のうち近い方を経由）
@@ -1725,6 +1742,21 @@ function hud() {
   x.fillStyle = "#f4f6fb"; x.font = "800 22px sans-serif"; x.textAlign = "center"; x.fillText("N", R, 26);
 }
 
+// v6.17：確認用（localhost で ?dev を付けたときだけ）。鬼からプレイヤーへの線を、見通せる＝赤／遮られている（または遠い）＝灰で描く。建物にも隠れない
+const DEVLOS = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).has("dev");
+let losLines = null;
+function devLos(g) {
+  if (!losLines) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(16 * 6), 3)); geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(16 * 6), 3));
+    losLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({vertexColors: true, depthTest: false, fog: false, transparent: true}));
+    losLines.frustumCulled = false; losLines.renderOrder = 999; scene.add(losLines);
+  }
+  const P = losLines.geometry.attributes.position, C = losLines.geometry.attributes.color;
+  g.onis.forEach((o, i) => { const op = where(o), c = o.los ? [1, 0.1, 0.1] : [0.55, 0.55, 0.55];
+    P.setXYZ(i * 2, op[0], 1.8, -op[1]); P.setXYZ(i * 2 + 1, g.x, 0.2, -g.y); C.setXYZ(i * 2, ...c); C.setXYZ(i * 2 + 1, ...c); });
+  P.needsUpdate = C.needsUpdate = true; losLines.geometry.setDrawRange(0, g.onis.length * 2);
+}
+
 let last = performance.now();
 let DEVCAM = null;   // 確認用（localhost の __dev().setCam だけが使う）：{x, y, yaw（度）, pitch（度）, h} に視点を固定し、ゲームを止める
 let plT = -1e9;
@@ -1763,6 +1795,7 @@ function frame(now) {
       const xh = m.userData.xhalo; xh.material.opacity = xm.opacity * 0.9; xh.visible = xm.visible;
       // 遠くの鬼は小さくて見落としやすいので、赤いにじみ（霧で消えない・建物には隠れる）を距離に応じて大きくする
       const hs = Math.max(3.6, Math.min(12, od * 0.07)); m.userData.halo.scale.set(hs / 1.15, hs / 1.15, 1); });
+    if (DEVLOS) devLos(g);
     for (const k of g.coins) if (!k.got) k.mesh.rotation.y = g.t * 3;
     for (const it of g.items) if (!it.got) { it.mesh.rotation.y = g.t * 2; it.mesh.position.y = 1.4 + Math.sin(g.t * 3) * 0.2; }
     for (const sp2 of signGroup.children) sp2.visible = Math.hypot(sp2.position.x - g.x, -sp2.position.z - g.y) > 9; // 真下では消して視界をふさがない
