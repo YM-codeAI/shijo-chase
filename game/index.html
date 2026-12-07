@@ -282,7 +282,8 @@ function loadFict() {
     .then(() => FICT_CITY.data(SEED));
 }
 function init() {
-  if (FICT) { ORDER.splice(0, ORDER.length, "F1"); LV.F1 = ["n", "架空の街"]; MULT.F1 = 1.0; }
+  // v6.23：架空の街はクリア率が低い（自動プレイで約12%）ので、調整が決まるまで「とてもむずかしい」と表示する
+  if (FICT) { ORDER.splice(0, ORDER.length, "F1"); LV.F1 = ["h", "とてもむずかしい"]; MULT.F1 = 1.0; }
   pos = D.nodes; adj = pos.map(() => []);
   D.edges.forEach(([a, b, nm, h]) => { const L = Math.hypot(pos[a][0]-pos[b][0], pos[a][1]-pos[b][1]); adj[a].push({to:b, L, nm, h}); adj[b].push({to:a, L, nm, h}); });
   // 歩ける範囲（道の帯）と最寄りの交差点を引くための格子
@@ -298,8 +299,13 @@ function init() {
   pos.forEach(([x, y], i) => { if (!LIVE[i]) return; const kk = key(x, y); if (!ngrid.has(kk)) ngrid.set(kk, []); ngrid.get(kk).push(i); });
   const cs = ORDER.map(id => D.courses.find(c => c.id === id)).filter(Boolean);
   $("list").innerHTML = (FICT ? "" : `<button class="card rnd" data-id="RND"><span class="id">??</span><span><span class="g">ランダム</span><br><span class="m">${new Set(D.pool.map(p => p[0])).size}か所のゴールから毎回ちがうコース</span></span><span class="lv n">運しだい</span></button>`) + cs.map(c => `<button class="card" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span><span><span class="g">${esc(c.goal)}へ行け</span><br><span class="m">最短 約${esc(c.L0)}m</span></span><span class="lv ${LV[c.id][0]}">${LV[c.id][1]}</span></button>`).join("");
-  $("list").querySelectorAll(".card").forEach(b => b.onclick = () => start(b.dataset.id));
+  // v6.23：四条烏丸のコース選択に架空の街（F1）の札。押すと ?map=fict3d を読み直してコース選択から始める（別の地図：PC 約20MB・スマホ 約13MB）。
+  // 架空の街の側には四条烏丸へ戻る札
+  $("list").insertAdjacentHTML("beforeend", FICT3D ? `<button class="card" data-go="./"><span class="id">京都</span><span><span class="g">四条烏丸へ戻る</span><br><span class="m">実在の街のコース（C10・C02・C08・C07・ランダム）</span></span><span class="lv e">もどる</span></button>`
+    : FICT ? "" : `<button class="card" data-go="./?map=fict3d&amp;menu=1"><span class="id">F1</span><span><span class="g">架空の街：月見湯へ行け</span><br><span class="m">最短 約425m・別の地図を読み込む（PC 約20MB／スマホ 約13MB）</span></span><span class="lv h">とてもむずかしい</span></button>`);
+  $("list").querySelectorAll(".card").forEach(b => b.onclick = () => { if (b.dataset.go) location.href = b.dataset.go; else start(b.dataset.id); });
   renderBest();
+  if (FICT && QS.get("menu") === "1") show("menu");
   const setItems = on => { itemsOn = on; $("itemOn").setAttribute("aria-pressed", on); $("itemOff").setAttribute("aria-pressed", !on); save(); };
   $("itemOn").onclick = () => setItems(true); $("itemOff").onclick = () => setItems(false);
   setItems(itemsOn);
