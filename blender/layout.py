@@ -3,7 +3,13 @@
 - 敷地の並べ方も fict.js の frontage()・lotOK() と同じ考え方（道の帯に 1m の格子で掛からない、敷地どうしが重ならない）。乱数は Python の random（種は固定）
 座標：ゲームの (x, y, 高さ) ＝ Blender の (x, y, z)。glTF に書き出すと three.js の (x, 高さ, -y) になる（ゲームと同じ）
 """
-import math, random
+import math, random, os, json
+
+# v6.25：マップの切り替え。環境変数 FICT_MAP（省略時 f1）。f1 以外は game/fictmaps/<名前>.json の道を使う（sim/fict_maps.py が作る。ゲームも同じファイルを読む）
+MAP = os.environ.get("FICT_MAP", "f1").lower()
+MAPJS = None
+if MAP != "f1":
+    MAPJS = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "game", "fictmaps", MAP + ".json"), encoding="utf-8"))
 
 MAIN = dict(hw=7.0, sw=4.5); MID = dict(hw=4.5, sw=4.0)
 BLM = MAIN["hw"] + MAIN["sw"]; BLD = MID["hw"] + MID["sw"]
@@ -16,6 +22,9 @@ PATHS = [
     dict(nm=4, h=2.2, hw=NB["hw"], pts=[(-75, 0), (-75, -185)]),
     dict(nm=5, h=1, hw=AHW, pts=ALLEY),
 ]
+
+if MAPJS:   # v6.25：マップの JSON の道（F1 の定数は他のファイルが読み込むので残す）
+    PATHS = [dict(nm=P["nm"], h=P["h"], hw=P["hw"], kind=P["kind"], zone=P["zone"], pts=[tuple(q) for q in P["pts"]]) for P in MAPJS["paths"]]
 
 def edges():
     out = []
@@ -61,6 +70,7 @@ def sat(A, B):
     return True
 
 def build_layout(seed=1234):
+    if MAPJS: return build_layout_map(seed)
     R = random.Random(seed * 7919 + 13)
     rr = lambda a, b: a + R.random() * (b - a); ri = lambda a, b: R.randint(a, b); pick = lambda a: a[int(R.random() * len(a))]; chance = lambda p: R.random() < p
     LOTS = []
@@ -153,6 +163,102 @@ def build_layout(seed=1234):
         y = -198
         while y < 198:
             w, d = rr(4.5, 7), rr(4.5, 7); lot = mk_lot((x + rr(-0.5, 0.5), y + rr(-0.5, 0.5)), (1, 0), (0, 1), w, d, type="filler", zone="fill", nF=ri(2, 4), back=0)
+            if lot_ok(lot.poly): LOTS.append(lot)
+            y += 5
+        x += 5
+    for i, L in enumerate(LOTS): L["bid"] = i + 1; L["seed"] = R.random()
+    return dict(lots=LOTS, rand=R)
+
+def build_layout_map(seed=1234):
+    """v6.25：マップの JSON（F2 など）の敷地の並べ方。道の種類ごとの zone で、道の両側に敷地を並べ、すき間を埋める。
+    考え方は F1 の build_layout と同じ（道の帯に 1m の格子で掛からない・敷地どうしが重ならない）"""
+    R = random.Random(seed * 7919 + 13 + sum(map(ord, MAP)))
+    rr = lambda a, b: a + R.random() * (b - a); ri = lambda a, b: R.randint(a, b); pick = lambda a: a[int(R.random() * len(a))]; chance = lambda p: R.random() < p
+    EXT = MAPJS["extent"] + 1.0; LOTS = []; EB = []
+    for e in EDGES:
+        A, B = e[0], e[1]; m = e[2] + max(e[3], e[4]) + 0.5
+        EB.append((min(A[0], B[0]) - m, min(A[1], B[1]) - m, max(A[0], B[0]) + m, max(A[1], B[1]) + m, e))
+    def lot_ok(poly):
+        s = shrink(poly, 0.97)
+        if any(abs(p[0]) > EXT + 6 or abs(p[1]) > EXT + 6 for p in s): return False
+        x0 = min(p[0] for p in s); x1 = max(p[0] for p in s); y0 = min(p[1] for p in s); y1 = max(p[1] for p in s)
+        es = [b[4] for b in EB if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0]
+        if es:
+            a, b, _, d = s; ux, uy = b[0] - a[0], b[1] - a[1]; vx, vy = d[0] - a[0], d[1] - a[1]
+            nu = max(2, math.ceil(math.hypot(ux, uy))); nv = max(2, math.ceil(math.hypot(vx, vy)))
+            for i in range(nu + 1):
+                for j in range(nv + 1):
+                    x = a[0] + ux * i / nu + vx * j / nv; y = a[1] + uy * i / nu + vy * j / nv
+                    if any(band_out(e, x, y) < -0.05 for e in es): return False
+        return not any(sat(s, L.poly) for L in LOTS)
+    def lot_spec(zone):
+        if zone == "mid":   # 商店の通り：2〜3階の店・町家・低い雑居ビル
+            r = R.random()
+            if r < 0.45: return dict(type="shop", w=rr(6, 10), d=rr(10, 14), nF=ri(2, 3))
+            if r < 0.7: return dict(type="machiya", w=rr(5.5, 8), d=rr(11, 14))
+            if r < 0.92: return dict(type="zakkyo", w=rr(6, 9), d=rr(11, 15), nF=ri(3, 5))
+            return dict(type="parking", w=rr(10, 13), d=rr(10, 13))
+        if zone == "narrow":   # 細い通り：今どきの家を多めに（町家は形が重いので F1 より少なく）
+            r = R.random()
+            if r < 0.3: return dict(type="machiya", w=rr(5.2, 8.0), d=rr(10, 14))
+            if r < 0.78: return dict(type="house", w=rr(6, 8.5), d=rr(8, 11), nF=ri(2, 3))
+            if r < 0.92: return dict(type="mansion", w=rr(9, 12), d=rr(10, 13), nF=ri(3, 4), small=True)
+            return dict(type="parking", w=rr(9, 12), d=rr(9, 12))
+        if zone == "alley":
+            return dict(type="house", w=rr(4.5, 6.5), d=rr(6, 8), nF=2, alley=True) if chance(0.75) else dict(type="machiya", w=rr(4.8, 6.2), d=rr(7, 9), alley=True)
+        return dict(type="filler", w=rr(8, 12), d=rr(8, 12))
+    def frontage(A, B, n, zone):
+        L = math.hypot(B[0] - A[0], B[1] - A[1]); u = ((B[0] - A[0]) / L, (B[1] - A[1]) / L); s = 0.0
+        while s < L - 2.5:
+            spec = lot_spec(zone); placed = False; w = min(spec["w"], L - s)
+            while w >= min(3.5, spec["w"]) and not placed:
+                d = spec["d"]
+                while d >= 5 and not placed:
+                    back = 0.0 if zone == "alley" else rr(0.0, 0.5)
+                    A2 = (A[0] + u[0] * s + n[0] * back, A[1] + u[1] * s + n[1] * back)
+                    sp = {k: v for k, v in spec.items() if k not in ("w", "d")}; sp.update(zone=zone, back=back)
+                    lot = mk_lot(A2, u, n, w, d, **sp)
+                    if lot_ok(lot.poly): LOTS.append(lot); s += w; placed = True
+                    d -= 2
+                w -= 1.2
+            if not placed: s += 1.2
+    # ゴールの銭湯（名前は JSON）
+    g = MAPJS["goal"]; gl = g["lot"]
+    LOTS.append(mk_lot(tuple(gl["A"]), tuple(gl["u"]), tuple(gl["n"]), gl["w"], gl["d"], type="sento", zone="narrow", back=0, name=g["name"]))
+    # 地図の端で終わる道の突き当たりに建物（道の先が空っぽに見えないように）
+    for P in PATHS:
+        for i0, i1 in ((0, 1), (-1, -2)):
+            E, Q = P["pts"][i0], P["pts"][i1]
+            if max(abs(E[0]), abs(E[1])) < MAPJS["extent"] - 1: continue
+            L = math.hypot(E[0] - Q[0], E[1] - Q[1]); dx, dy = (E[0] - Q[0]) / L, (E[1] - Q[1]) / L; u = (dy, -dx); w = 2 * P["hw"] + 10
+            A = (E[0] + dx * 0.6 - u[0] * w / 2, E[1] + dy * 0.6 - u[1] * w / 2)
+            spec = lot_spec(P["zone"]); sp = {k: v for k, v in spec.items() if k not in ("w", "d")}
+            if sp["type"] == "parking": sp["type"] = "house"; sp["nF"] = 2
+            lot = mk_lot(A, u, (dx, dy), w, 11, **dict(sp, zone=P["zone"], end=True, back=0))
+            if lot_ok(lot.poly): LOTS.append(lot)
+    # 道の両側（帯の端から）
+    for P in PATHS:
+        pts = P["pts"]; off = P["hw"] + (0.05 if P["zone"] == "alley" else 0.0)
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L
+            for sd in (1, -1):
+                nx, ny = -uy * sd, ux * sd
+                frontage((x1 + nx * off, y1 + ny * off), (x2 + nx * off, y2 + ny * off), (nx, ny), P["zone"])
+    # すき間を埋める建物（F1 と同じ）
+    x = -EXT
+    while x < EXT:
+        y = -EXT
+        while y < EXT:
+            if chance(0.8):
+                w, d = rr(7, 10), rr(7, 10); lot = mk_lot((x + rr(-1, 1), y + rr(-1, 1)), (1, 0), (0, 1), w, d, type="filler", zone="fill", nF=ri(2, 4), back=0)
+                if lot_ok(lot.poly): LOTS.append(lot)
+            y += 9
+        x += 9
+    x = -EXT - 2
+    while x < EXT + 2:
+        y = -EXT - 2
+        while y < EXT + 2:
+            w, d = rr(4.5, 7), rr(4.5, 7); lot = mk_lot((x + rr(-0.5, 0.5), y + rr(-0.5, 0.5)), (1, 0), (0, 1), w, d, type="filler", zone="fill", nF=ri(2, 3), back=0)
             if lot_ok(lot.poly): LOTS.append(lot)
             y += 5
         x += 5

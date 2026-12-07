@@ -27,13 +27,16 @@ const PATHS = [
   {nm: 5, h: 1, hw: AHW, pts: ALLEY},
 ];
 let G = null;   // {nodes, edges}
-function makeGraph() {
+function makeGraph(paths) {
+  paths = paths || PATHS;
   const nodes = [], key = new Map(), edges = [];
   const nid = (x, y) => { const k = Math.round(x * 10) + "," + Math.round(y * 10); if (!key.has(k)) { key.set(k, nodes.length); nodes.push([+x.toFixed(2), +y.toFixed(2)]); } return key.get(k); };
-  for (const P of PATHS) for (let i = 0; i < P.pts.length - 1; i++) {
+  for (const P of paths) for (let i = 0; i < P.pts.length - 1; i++) {
     const [x1, y1] = P.pts[i], [x2, y2] = P.pts[i + 1], L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 20));
+    // v6.25：区切りの両端は元の点の値をそのまま使う（割り算の誤差で 0.1m の丸めがずれ、交差点が別の点になるのを防ぐ。F1 は整数の座標なので結果は同じ）
+    const at = k => k === 0 ? [x1, y1] : k === n ? [x2, y2] : [x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n];
     for (let k = 0; k < n; k++) {
-      const a = nid(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n), b = nid(x1 + (x2 - x1) * (k + 1) / n, y1 + (y2 - y1) * (k + 1) / n);
+      const a = nid(...at(k)), b = nid(...at(k + 1));
       const first = i === 0 && k === 0, lastS = i === P.pts.length - 2 && k === n - 1;
       edges.push([a, b, P.nm, P.h, [P.hw, P.hw], [first ? 0.2 : P.hw, lastS ? 0.2 : P.hw]]);
     }
@@ -50,7 +53,24 @@ function bandOut(e, x, y) {
 }
 const inBand = (x, y, m) => G.edges.some(e => bandOut(e, x, y) < -(m || 0));
 
-function data(seed) {
+// v6.25：map を渡すと、そのマップの JSON（game/fictmaps/<名前>.json。sim/fict_maps.py が作る）の道・通り名・コースを使う（F2 など。見た目は ?map=fict3d だけ）
+function dataMap(seed, M) {
+  R = mulberry(seed); G = makeGraph(M.paths);
+  const N = G.nodes, near = (x, y) => { let b = 0, bd = 1e9; N.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; b = i; } }); return b; };
+  const adj = N.map(() => []); G.edges.forEach(([a, b]) => { const L = Math.hypot(N[a][0] - N[b][0], N[a][1] - N[b][1]); adj[a].push([b, L]); adj[b].push([a, L]); });
+  const dij = s => { const d = N.map(() => Infinity); d[s] = 0; const q = [s]; while (q.length) { q.sort((a, b) => d[a] - d[b]); const u = q.shift(); for (const [v, L] of adj[u]) if (d[u] + L < d[v]) { d[v] = d[u] + L; q.push(v); } } return d; };
+  const c = M.course, g = M.goal, start = near(c.start[0], c.start[1]), gn = near(g.node[0], g.node[1]), oni = near(c.oni[0], c.oni[1]), L0 = Math.round(dij(gn)[start]);
+  // ゴールの判定の中心：銭湯の敷地の正面の真ん中から奥へ（F1 の gx・gy と同じく、行き止まりの先の建物の中）
+  const lot = g.lot, gx = lot.A[0] + lot.u[0] * lot.w / 2 + lot.n[0] * 7, gy = lot.A[1] + lot.u[1] * lot.w / 2 + lot.n[1] * 7;
+  // 交差点の看板：2つ以上の名前の道が集まる点に「広い道・次の道」の名前（ゴールの名前は含まない）
+  const byNode = new Map(); M.paths.forEach(P => P.pts.forEach(q => { const k = near(q[0], q[1]); if (Math.hypot(N[k][0] - q[0], N[k][1] - q[1]) > 0.2) return; if (!byNode.has(k)) byNode.set(k, []); if (!byNode.get(k).some(o => o.nm === P.nm)) byNode.get(k).push({nm: P.nm, h: P.h}); }));
+  const signs = [...byNode].filter(([, v]) => v.length >= 2).map(([n, v]) => ({n, t: [v.sort((a, b) => b.h - a.h).slice(0, 2).map(o => M.names[o.nm]).join("・")]}));
+  return {pool: [], rgoals: [], pois: [], nodes: N, edges: G.edges, names: M.names, blds: [], real: [], poles: [], wires: [], cross: [], kanban: [], lamps: [], osm_base: "",
+    fict: {seed, signals: [], map: M.id}, oniTune: M.oniTune || null,
+    courses: [{id: M.id, goal: g.name, gx, gy, gn, start, oni, L0, signs}]};
+}
+function data(seed, map) {
+  if (map) return dataMap(seed, map);
   R = mulberry(seed); G = makeGraph();
   const N = G.nodes, near = (x, y) => { let b = 0, bd = 1e9; N.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; b = i; } }); return b; };
   // 最短の道のり（スタート→ゴール）

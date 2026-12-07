@@ -7,7 +7,8 @@
 import os, json, math, shutil
 import bpy, numpy as np
 
-D = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(D, "out"); ROOT = os.path.dirname(D); GAME = os.path.join(ROOT, "game", "fict3d"); ASSETS = os.path.join(D, "assets")
+MAPN = os.environ.get("FICT_MAP", "f1").lower(); SUF = "" if MAPN == "f1" else "_" + MAPN   # v6.25：マップごとの出力先（build.py と同じ）
+D = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(D, "out" + SUF); ROOT = os.path.dirname(D); GAME = os.path.join(ROOT, "game", "fict3d" + SUF); ASSETS = os.path.join(D, "assets")
 TILE_PAD = 32 / 1024   # アトラスの1枚の周りの余白（割合）
 
 def log(*a): print("[export]", *a, flush=True)

@@ -12,7 +12,9 @@ D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D)
 import bpy
 import numpy as np
 
-ROOT = os.path.dirname(D); OUT = os.path.join(D, "out"); ASSETS = os.path.join(D, "assets"); GAME = os.path.join(ROOT, "game", "fict3d"); SHOTS = os.path.join(ROOT, "shots", "blender-trial")
+# v6.25：FICT_MAP（省略時 f1）でマップを切り替える。f1 以外は blender/out_<名前>/ と game/fict3d_<名前>/ に書く
+MAPN = os.environ.get("FICT_MAP", "f1").lower(); SUF = "" if MAPN == "f1" else "_" + MAPN
+ROOT = os.path.dirname(D); OUT = os.path.join(D, "out" + SUF); ASSETS = os.path.join(D, "assets"); GAME = os.path.join(ROOT, "game", "fict3d" + SUF); SHOTS = os.path.join(ROOT, "shots", "blender-trial")
 os.makedirs(OUT, exist_ok=True)
 PAGE = 4096; PAD = 3; CELL = 100.0
 EXPOSURE = 0.0; SKY_STRENGTH = 1.0; LIGHT_STRENGTH = 40.0   # v6.18：店の中の照明の強さ

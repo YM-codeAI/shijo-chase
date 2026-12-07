@@ -267,7 +267,7 @@ def _inside(poly, x, y):
         if (a[1] > y) != (b[1] > y) and x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]): c = not c
     return c
 
-def gap_walls(C, lay, pts, hw, h=1.6):
+def gap_walls(C, lay, pts, hw, h=1.6, avoid=None):
     """道に面した空き地の前に、ブロック塀（笠木つき）を立てる。建物の表があるところには立てない"""
     lots = lay["lots"]
     for i in range(len(pts) - 1):
@@ -287,6 +287,8 @@ def gap_walls(C, lay, pts, hw, h=1.6):
             for k in range(n):
                 t = (k + 0.5) * L / n; px, py = x1 + ux * t + nx * (off + 0.5), y1 + uy * t + ny * (off + 0.5)
                 free = not any(_inside(l["poly"], px, py) for l in lots) and not any(_inside(l["poly"], x1 + ux * t + nx * (off + 2.0), y1 + uy * t + ny * (off + 2.0)) for l in lots if l["type"] != "filler")
+                # v6.25：横から入ってくる道の入口（道の帯の中）には立てない
+                if free and avoid is not None and (avoid(x1 + ux * t + nx * off, y1 + uy * t + ny * off) or avoid(px, py)): free = False
                 if free and run is None: run = k * L / n
                 if not free and run is not None: flush(run, k * L / n); run = None
             flush(run, L)
@@ -475,3 +477,176 @@ def streets(C, lay):
         scooter(C, (x, NA["y"] + NA["hw"] - 0.5), C.rr(-0.1, 0.1) + math.pi / 2)
     # 表通りの自販機を足す
     vending(C, (BLM - 0.45, 58), (-1, 0)); vending(C, (-BLM + 0.45, -88), (1, 0)); vending(C, (-BLM + 0.45, -89.1), (1, 0))
+
+# ---------- v6.25：マップの JSON の道（F2 など）。道の帯に沿って路面・白線・側溝・塀・電柱・小物を置く ----------
+class GroundP(Ground):
+    """斜めの区画も扱える路面の表（点を含む多角形のうち、いちばん高いもの）"""
+    def __init__(s): super().__init__(); s.polys = []
+    def add_poly(s, poly, par, z): s.polys.append((poly, par, z))
+    def at(s, x, y):
+        best = None
+        for poly, par, z in s.polys:
+            if _inside(poly, x, y) and (best is None or z > best[5]): best = (0, 0, 0, 0, par, z)
+        r = Ground.at(s, x, y)
+        if r is not None and (best is None or r[5] > best[5]): best = r
+        return best
+
+def _ccw(V):
+    a = sum(V[i][0] * V[(i + 1) % len(V)][1] - V[(i + 1) % len(V)][0] * V[i][1] for i in range(len(V)))
+    return V if a > 0 else V[::-1]
+
+def streets_map(C, lay, js):
+    import random as _r
+    from layout import PATHS, EDGES, band_out
+    G = GroundP(); C.ground = G; C.RHO["ground"] = 1.0
+    E = js["extent"] + 8
+    rect(C, G, -E, -E, E, E, 0.0, MI["conc"], (0.55, 0.55, 0.53), 0.9, "ground", step=100)
+    # 塀（道に面した空き地の前）
+    for P in PATHS:
+        if P["kind"] in ("lane", "alley", "mid"):
+            others = [e for e in EDGES if e[5] != P["nm"]]
+            gap_walls(C, lay, P["pts"], P["hw"], avoid=lambda x, y, es=others: any(band_out(e, x, y) < 0.3 for e in es))
+    # 点ごとの、集まる道の一番広い片側の幅（交差点・折れ目の丸い路面に使う）
+    hw_at = {}; deg = {}
+    for P in PATHS:
+        for i, q in enumerate(P["pts"]):
+            k = (round(q[0], 1), round(q[1], 1)); hw_at[k] = max(hw_at.get(k, 0), P["hw"]); deg[k] = deg.get(k, 0) + (1 if i in (0, len(P["pts"]) - 1) else 2)
+    def look(kind):
+        if kind == "alley": return MI["conc"], (0.78, 0.76, 0.72), 0.9, "hi", 0.02
+        return MI["asph"], (0.77, 0.77, 0.78), 0.8, "road", 0.01
+    # 路面：区間ごとに、交差点・折れ目の手前で切った長方形（20m ごとの chart）。切ったところは丸い路面で埋める（少し低く敷いて下に隠す）
+    joints = {}; arms = {}
+    for P in PATHS:
+        mat, tint, age, rho, z = look(P["kind"]); pts = P["pts"]
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux; hw = P["hw"] + 0.15
+            def cut(q):
+                k = (round(q[0], 1), round(q[1], 1))
+                if deg.get(k, 0) < 2: return 0.0
+                # 交差点の丸い路面の半径：一番広い道の帯の √2 倍（直角に交わる2本の道の重なる正方形を覆う）。
+                # 各道の路面は、その円の縁で切る（長方形の角が円の上に来る）。交わる道どうしの路面が重ならない（重なった面を焼くと黒くなる）
+                R = math.sqrt(2.0) * (hw_at[k] + 0.15); joints[k] = (R, None)
+                return math.sqrt(max(0.0, R * R - hw * hw))
+            ca, cb = cut(pts[i]), cut(pts[i + 1])
+            for q, c, d in ((pts[i], ca, (ux, uy)), (pts[i + 1], cb, (-ux, -uy))):   # 交差点の路面の角（切り口の両端）
+                kq = (round(q[0], 1), round(q[1], 1))
+                if kq in joints: arms.setdefault(kq, []).extend([(q[0] + d[0] * c - d[1] * hw, q[1] + d[1] * c + d[0] * hw), (q[0] + d[0] * c + d[1] * hw, q[1] + d[1] * c - d[0] * hw)])
+            if L - ca - cb < 0.2: continue
+            n = max(1, math.ceil((L - ca - cb) / 20.0))
+            for k in range(n):
+                ta = ca + (L - ca - cb) * k / n; tb = ca + (L - ca - cb) * (k + 1) / n
+                a = (x1 + ux * ta, y1 + uy * ta); b = (x1 + ux * tb, y1 + uy * tb)
+                poly = [(a[0] + nx * hw, a[1] + ny * hw), (a[0] - nx * hw, a[1] - ny * hw), (b[0] - nx * hw, b[1] - ny * hw), (b[0] + nx * hw, b[1] + ny * hw)]
+                V = _ccw([(p[0], p[1], z) for p in poly]); par = C.own(V, mat, tint, age, rho); G.add_poly(poly, par, z)
+            if P["kind"] == "alley":   # 路地の真ん中の排水の溝
+                line(C, G, (x1 + ux * ca, y1 + uy * ca), (x2 - ux * cb, y2 - uy * cb), 0.2, 0.004, tint=(0.62, 0.6, 0.57), mat=MI["conc"], seg=10.0, age=0.9)
+    # 交差点・折れ目の路面：集まる道の切り口の角を結んだ凸の多角形（道の路面と重ならない。同じ高さ）
+    def hull(P):
+        P = sorted(set((round(x, 3), round(y, 3)) for x, y in P))
+        if len(P) < 3: return P
+        def cr(o, a, b): return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+        lo, up = [], []
+        for p in P:
+            while len(lo) >= 2 and cr(lo[-2], lo[-1], p) <= 0: lo.pop()
+            lo.append(p)
+        for p in reversed(P):
+            while len(up) >= 2 and cr(up[-2], up[-1], p) <= 0: up.pop()
+            up.append(p)
+        return lo[:-1] + up[:-1]
+    for k, pts4 in arms.items():
+        best = max((P for P in PATHS if any((round(q[0], 1), round(q[1], 1)) == k for q in P["pts"])), key=lambda P: P["hw"])
+        mat, tint, age, rho, z = look(best["kind"]); poly = hull(pts4)
+        if len(poly) < 3: continue
+        par = C.own(_ccw([(p[0], p[1], z) for p in poly]), mat, tint, age, rho); G.add_poly(poly, par, z)
+    zl = 0.006
+    def near_joint(x, y, r): return any(math.hypot(x - k[0], y - k[1]) < r + v[0] for k, v in joints.items())
+    # 細い通り・商店の通り：両端の白線と側溝のふた、マンホール、補修跡
+    for P in PATHS:
+        if P["kind"] == "alley": continue
+        pts = P["pts"]; hw = P["hw"]
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux
+            for sd in (1, -1):
+                # 白線（交差点の中には引かない）
+                t = 0.0; run = None
+                while t <= L:
+                    x, y = x1 + ux * t + nx * sd * (hw - 0.5), y1 + uy * t + ny * sd * (hw - 0.5); ok = not near_joint(x, y, 0.6)
+                    if ok and run is None: run = t
+                    if (not ok or t + 1.0 > L) and run is not None:
+                        e = t if not ok else L
+                        if e - run > 1.5: line(C, G, (x1 + ux * run + nx * sd * (hw - 0.5), y1 + uy * run + ny * sd * (hw - 0.5)), (x1 + ux * e + nx * sd * (hw - 0.5), y1 + uy * e + ny * sd * (hw - 0.5)), 0.12, zl)
+                        run = None
+                    t += 1.0
+                # 側溝のふた（ところどころ鉄の格子）
+                t = 0.6
+                while t < L - 0.6:
+                    x, y = x1 + ux * t + nx * sd * (hw - 0.2), y1 + uy * t + ny * sd * (hw - 0.2)
+                    if not near_joint(x, y, 0.3):
+                        grating = C.chance(0.12); a = (x - ux * 0.29, y - uy * 0.29); b = (x + ux * 0.29, y + uy * 0.29)
+                        decal(C, G, [(a[0] - nx * 0.2, a[1] - ny * 0.2), (b[0] - nx * 0.2, b[1] - ny * 0.2), (b[0] + nx * 0.2, b[1] + ny * 0.2), (a[0] + nx * 0.2, a[1] + ny * 0.2)][::-1 if C.chance(0) else 1],
+                              0.008, MI["metal"] if grating else MI["conc"], (0.2, 0.2, 0.2) if grating else (0.7, 0.7, 0.68), 0.9)
+                    t += 0.6
+            # マンホール・補修跡
+            t = C.rr(8, 30)
+            while t < L - 4:
+                x, y = x1 + ux * t + nx * C.rr(-0.8, 0.8), y1 + uy * t + ny * C.rr(-0.8, 0.8)
+                if not near_joint(x, y, 1.0): disc(C, G, x, y, 0.33, 0.007, tint=(0.28, 0.27, 0.26)); disc(C, G, x, y, 0.36, 0.0055, tint=(0.4, 0.4, 0.4))
+                t += C.rr(35, 70)
+            for k in range(int(L / 25)):
+                t = C.rr(3, L - 3); w = C.rr(0.6, 1.2); ln = C.rr(1.5, 6); o = C.rr(-hw + w + 0.6, hw - w - 0.6) if hw > 2 * w + 1.2 else 0.0
+                c = (x1 + ux * t + nx * o, y1 + uy * t + ny * o)
+                if near_joint(c[0], c[1], 1.5): continue
+                pts4 = [(c[0] - ux * ln / 2 - nx * w / 2, c[1] - uy * ln / 2 - ny * w / 2), (c[0] + ux * ln / 2 - nx * w / 2, c[1] + uy * ln / 2 - ny * w / 2), (c[0] + ux * ln / 2 + nx * w / 2, c[1] + uy * ln / 2 + ny * w / 2), (c[0] - ux * ln / 2 + nx * w / 2, c[1] - uy * ln / 2 + ny * w / 2)]
+                decal(C, G, _ccw([(p[0], p[1]) for p in pts4]), 0.003, MI["patch"], C.pick([(0.62, 0.62, 0.64), (0.85, 0.85, 0.86), (0.55, 0.55, 0.57)]), 0.7)
+    # 電柱と電線（細い通り・商店の通り。約 25m おきに左右交互、交差点の中は避ける）
+    ads = ["歯科 こもれび →", "整骨院 ささなみ", "質 狐屋 ←", "書道教室 すずり", "鍼灸 ゆうなぎ", "司法書士 楠", "美容室 まどろみ →", "そろばん塾 たまゆら"]
+    for P in PATHS:
+        if P["kind"] == "alley": continue
+        pts = P["pts"]; hw = P["hw"]; row = []
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux
+            t = C.rr(6, 14)
+            while t < L - 4:
+                sd = 1 if len(row) % 2 else -1; x, y = x1 + ux * t + nx * sd * (hw - 0.3), y1 + uy * t + ny * sd * (hw - 0.3)
+                if not near_joint(x, y, 2.5): row.append((x, y, (ux, uy), (-nx * sd, -ny * sd), C.pick(ads) if C.chance(0.3) else None))
+                t += C.rr(22, 28)
+        pole_row(C, row)
+    for p in POLES:   # 引き込み線（電柱から建物へ）
+        for k in range(2):
+            sd = 1 if C.chance(0.5) else -1
+            tx = p["x"] + p["across"][1] * sd * C.rr(3, 6) + p["across"][0] * C.rr(-7, 7); ty = p["y"] - p["across"][0] * sd * C.rr(3, 6) + p["across"][1] * C.rr(-7, 7)
+            catenary(C, (p["x"], p["y"], 7.4), (tx, ty, C.rr(4.8, 6.5)), 0.3, 8)
+    # 路地：軒から軒への電線
+    for P in PATHS:
+        if P["kind"] != "alley": continue
+        pts = P["pts"]
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux; t = 4.0
+            while t < L - 6:
+                e = min(L - 2, t + C.rr(10, 18)); a = (x1 + ux * t + nx * 1.4, y1 + uy * t + ny * 1.4); b = (x1 + ux * e - nx * 1.4, y1 + uy * e - ny * 1.4)
+                catenary(C, (a[0], a[1], C.rr(4.4, 5.0)), (b[0], b[1], C.rr(4.4, 5.0)), 0.4, 10); t = e + C.rr(4, 10)
+    # 小物：カーブミラー（細い通りの交差点）、自販機、ゴミ置き場、自転車、植木鉢、原付、駐車中の車（商店の通りだけ）
+    def spots(kind_ok, every, inset):
+        out = []
+        for P in PATHS:
+            if P["kind"] not in kind_ok: continue
+            pts = P["pts"]; hw = P["hw"]
+            for i in range(len(pts) - 1):
+                (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux; t = C.rr(3, every)
+                while t < L - 3:
+                    sd = C.pick((1, -1)); x, y = x1 + ux * t + nx * sd * (hw - inset), y1 + uy * t + ny * sd * (hw - inset)
+                    if not near_joint(x, y, 2.0) and not any(math.hypot(x - q["x"], y - q["y"]) < 2.0 for q in POLES): out.append((x, y, (ux, uy), (-nx * sd, -ny * sd)))
+                    t += C.rr(every * 0.6, every * 1.4)
+        C.R.shuffle(out); return out
+    for k, (R, kind) in list(joints.items()):
+        if hw_at[k] < 2.0 or deg.get(k, 0) < 3 or not C.chance(0.4): continue   # 細い通りどうしの交差点の角（道の帯の内側）に、交差点の中を向けて
+        sx, sy = C.pick((1, -1)), C.pick((1, -1)); h = hw_at[k] - 0.25; x, y = k[0] + sx * h, k[1] + sy * h
+        if not any(band_out(e, x, y) < -0.1 for e in EDGES): continue
+        mirror(C, x, y, (-sx * 0.7, -sy * 0.7))
+    for x, y, al, N in spots(("lane", "mid"), 90, 0.4)[:8]: vending(C, (x, y), N)
+    for x, y, al, N in spots(("lane",), 120, 0.5)[:6]: trash(C, x, y, math.atan2(al[1], al[0]))
+    for x, y, al, N in spots(("lane", "alley", "mid"), 40, 0.45)[:24]:
+        for k in range(C.ri(1, 3)): bike(C, (x + al[0] * k * 0.6, y + al[1] * k * 0.6), math.atan2(N[1], N[0]) + C.rr(-0.15, 0.15))
+    for x, y, al, N in spots(("lane", "alley"), 30, 0.25)[:40]: pots(C, x, y, al, C.ri(2, 5))
+    for x, y, al, N in spots(("lane", "mid"), 60, 0.5)[:8]: scooter(C, (x, y), math.atan2(al[1], al[0]) + C.rr(-0.1, 0.1))
+    for x, y, al, N in spots(("mid",), 40, 1.1)[:4]: car(C, (x, y), math.atan2(al[1], al[0]) + (math.pi if C.chance(0.5) else 0.0), 0.01)

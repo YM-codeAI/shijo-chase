@@ -6,7 +6,7 @@
 // - v6.21：晴れの焼き付け（lm*_sun_*.jpg・sky_sun_*.jpg）。v6.23 から晴れだけ（曇りのファイルと ?sky=cloud はやめた。?sky= を付けても晴れ）
 (function () {
 "use strict";
-const T = THREE, BASE = "fict3d/", CDN = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
+const T = THREE, CDN = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src)); document.head.appendChild(s); });
 const VS = `
 in vec3 position; in vec3 normal; in vec2 uv; in vec2 uv2; in vec4 color;
@@ -54,7 +54,7 @@ const SKY_FS = COMMON + `in vec3 vDir; out vec4 outColor; uniform vec3 fogLin;
 void main(){ vec3 d = normalize(vDir); vec3 c = d.y > 0.0 ? skyLin(d) : fogLin; c = mix(c, fogLin, smoothstep(0.12, 0.0, d.y) * 0.85); outColor = vec4(toSRGB(c), 1.0); }`;
 
 function build(ctx) {
-  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc";
+  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc", BASE = ctx.base || "fict3d/";   // v6.25：マップごとのフォルダ（F2 は fict3d_f2/）
   const st = {ready: false, error: null, t0: performance.now(), loadMs: 0, bytes: 0};
   const group = new T.Group(); group.name = "fict3d"; scene.add(group);
   // 晴れの昼：霧は遠く薄く（110〜380m）。色は meta.json を読んでから地平線の色に合わせる
