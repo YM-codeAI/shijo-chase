@@ -3,7 +3,7 @@
 // - 形は fict3d/city.glb（Draco で圧縮）。色は「素材の絵（アトラス）× 頂点の色味 × 焼き付けた明るさ（ライトマップ）」をシェーダーで掛けるだけ。光の計算はしない
 // - スマホ（指で操作する端末）と ?q=1 は、テクスチャを半分の大きさにした *_sp.jpg を読む
 // - three.js r128 用の GLTFLoader・DRACOLoader を CDN から読む（three.js 本体と同じ r128）
-// - v6.21：?sky=sun で晴れの焼き付け（lm*_sun_*.jpg・sky_sun_*.jpg、meta.sun）。付けないときは曇り
+// - v6.21：?sky=sun で晴れの焼き付け（lm*_sun_*.jpg・sky_sun_*.jpg、meta.sun）。v6.22 から晴れが標準で、?sky=cloud で曇り（?sky=sun も晴れ）
 (function () {
 "use strict";
 const T = THREE, BASE = "fict3d/", CDN = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
@@ -54,7 +54,7 @@ const SKY_FS = COMMON + `in vec3 vDir; out vec4 outColor; uniform vec3 fogLin;
 void main(){ vec3 d = normalize(vDir); vec3 c = d.y > 0.0 ? skyLin(d) : fogLin; c = mix(c, fogLin, smoothstep(0.12, 0.0, d.y) * 0.85); outColor = vec4(toSRGB(c), 1.0); }`;
 
 function build(ctx) {
-  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc", wantSun = new URLSearchParams(location.search).get("sky") === "sun";
+  const {scene, ren, cam} = ctx, small = ctx.quality < 2, sfx = small ? "_sp" : "_pc", wantSun = new URLSearchParams(location.search).get("sky") !== "cloud";   // v6.22：晴れが標準。?sky=cloud で曇り
   const st = {ready: false, error: null, t0: performance.now(), loadMs: 0, bytes: 0};
   const group = new T.Group(); group.name = "fict3d"; scene.add(group);
   // 曇りの昼：霧と光（鬼・アイテムなど動く物の明るさを、焼き付けた街に合わせる）

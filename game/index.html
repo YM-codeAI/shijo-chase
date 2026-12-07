@@ -168,7 +168,7 @@ h1,.ttl,.btn,.tog,.lv,#msg,#res .big,#resScore,#time,#state,#fx span,#dashBtn,#s
 <section class="screen on" id="title">
   <h1 class="ttl">ジオ<b>チェイサー</b></h1>
   <p class="ttl-sub">～烏丸四条編～</p>
-  <span class="kari" id="kari">v6.15</span>
+  <span class="kari" id="kari">v6.22</span>
   <div class="tmenu">
     <button class="btn" id="goPlay">はじめる</button>
     <button class="btn" id="goSet">設定</button>
@@ -255,7 +255,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const dist = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
 const SCREENS = ["title", "settings", "howto", "menu", "res"];
 // v6.8：版の表示。本番（shijo-chase.pages.dev）以外の Cloudflare Pages（プレビュー）では「・プレビュー」、手元では「・ローカル」を付ける
-{ const h = location.hostname, k = $("kari"); if (FICT3D) k.textContent = "架空の街（Blender の試作）v6.21"; else if (FICT) k.textContent = `架空の街の試作 v6.15（seed ${SEED}）`;
+{ const h = location.hostname, k = $("kari"); if (FICT3D) k.textContent = "架空の街（Blender の試作）v6.22"; else if (FICT) k.textContent = `架空の街の試作 v6.15（seed ${SEED}）`;
   if (/\.shijo-chase\.pages\.dev$/.test(h)) k.textContent += "・プレビュー"; else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h)) k.textContent += "・ローカル"; }
 function renderBest() {
   let best = {}; try { best = JSON.parse(localStorage.getItem("shijo-chase-best") || "{}"); } catch (_) {}
