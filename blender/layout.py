@@ -174,13 +174,13 @@ def build_layout_map(seed=1234):
     考え方は F1 の build_layout と同じ（道の帯に 1m の格子で掛からない・敷地どうしが重ならない）"""
     R = random.Random(seed * 7919 + 13 + sum(map(ord, MAP)))
     rr = lambda a, b: a + R.random() * (b - a); ri = lambda a, b: R.randint(a, b); pick = lambda a: a[int(R.random() * len(a))]; chance = lambda p: R.random() < p
-    EXT = MAPJS["extent"] + 1.0; LOTS = []; EB = []
+    ex = MAPJS["extent"]; EXX, EXY = ((ex[0], ex[1]) if isinstance(ex, list) else (ex, ex)); EXX += 1.0; EXY += 1.0; LOTS = []; EB = []   # v6.26：縦横で別の広さも
     for e in EDGES:
         A, B = e[0], e[1]; m = e[2] + max(e[3], e[4]) + 0.5
         EB.append((min(A[0], B[0]) - m, min(A[1], B[1]) - m, max(A[0], B[0]) + m, max(A[1], B[1]) + m, e))
     def lot_ok(poly):
         s = shrink(poly, 0.97)
-        if any(abs(p[0]) > EXT + 6 or abs(p[1]) > EXT + 6 for p in s): return False
+        if any(abs(p[0]) > EXX + 6 or abs(p[1]) > EXY + 6 for p in s): return False
         x0 = min(p[0] for p in s); x1 = max(p[0] for p in s); y0 = min(p[1] for p in s); y1 = max(p[1] for p in s)
         es = [b[4] for b in EB if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0]
         if es:
@@ -206,6 +206,11 @@ def build_layout_map(seed=1234):
             return dict(type="parking", w=rr(9, 12), d=rr(9, 12))
         if zone == "alley":
             return dict(type="house", w=rr(4.5, 6.5), d=rr(6, 8), nF=2, alley=True) if chance(0.75) else dict(type="machiya", w=rr(4.8, 6.2), d=rr(7, 9), alley=True)
+        if zone == "arcade":   # v6.26：アーケードの両側は間口の狭い店を密に（2〜3階。ときどき 4〜5階の雑居ビル）
+            r = R.random()
+            if r < 0.78: return dict(type="shop", w=rr(4.5, 7.5), d=rr(10, 14), nF=ri(2, 3), arcade=True)
+            if r < 0.95: return dict(type="zakkyo", w=rr(6, 8), d=rr(11, 14), nF=ri(4, 5), arcade=True)
+            return dict(type="machiya", w=rr(5.5, 7.5), d=rr(10, 13), arcade=True)
         return dict(type="filler", w=rr(8, 12), d=rr(8, 12))
     def frontage(A, B, n, zone):
         L = math.hypot(B[0] - A[0], B[1] - A[1]); u = ((B[0] - A[0]) / L, (B[1] - A[1]) / L); s = 0.0
@@ -214,7 +219,7 @@ def build_layout_map(seed=1234):
             while w >= min(3.5, spec["w"]) and not placed:
                 d = spec["d"]
                 while d >= 5 and not placed:
-                    back = 0.0 if zone == "alley" else rr(0.0, 0.5)
+                    back = 0.0 if zone in ("alley", "arcade") else rr(0.0, 0.5)
                     A2 = (A[0] + u[0] * s + n[0] * back, A[1] + u[1] * s + n[1] * back)
                     sp = {k: v for k, v in spec.items() if k not in ("w", "d")}; sp.update(zone=zone, back=back)
                     lot = mk_lot(A2, u, n, w, d, **sp)
@@ -229,7 +234,7 @@ def build_layout_map(seed=1234):
     for P in PATHS:
         for i0, i1 in ((0, 1), (-1, -2)):
             E, Q = P["pts"][i0], P["pts"][i1]
-            if max(abs(E[0]), abs(E[1])) < MAPJS["extent"] - 1: continue
+            if abs(E[0]) < EXX - 2 and abs(E[1]) < EXY - 2: continue
             L = math.hypot(E[0] - Q[0], E[1] - Q[1]); dx, dy = (E[0] - Q[0]) / L, (E[1] - Q[1]) / L; u = (dy, -dx); w = 2 * P["hw"] + 10
             A = (E[0] + dx * 0.6 - u[0] * w / 2, E[1] + dy * 0.6 - u[1] * w / 2)
             spec = lot_spec(P["zone"]); sp = {k: v for k, v in spec.items() if k not in ("w", "d")}
@@ -245,19 +250,19 @@ def build_layout_map(seed=1234):
                 nx, ny = -uy * sd, ux * sd
                 frontage((x1 + nx * off, y1 + ny * off), (x2 + nx * off, y2 + ny * off), (nx, ny), P["zone"])
     # すき間を埋める建物（F1 と同じ）
-    x = -EXT
-    while x < EXT:
-        y = -EXT
-        while y < EXT:
+    x = -EXX
+    while x < EXX:
+        y = -EXY
+        while y < EXY:
             if chance(0.8):
                 w, d = rr(7, 10), rr(7, 10); lot = mk_lot((x + rr(-1, 1), y + rr(-1, 1)), (1, 0), (0, 1), w, d, type="filler", zone="fill", nF=ri(2, 4), back=0)
                 if lot_ok(lot.poly): LOTS.append(lot)
             y += 9
         x += 9
-    x = -EXT - 2
-    while x < EXT + 2:
-        y = -EXT - 2
-        while y < EXT + 2:
+    x = -EXX - 2
+    while x < EXX + 2:
+        y = -EXY - 2
+        while y < EXY + 2:
             w, d = rr(4.5, 7), rr(4.5, 7); lot = mk_lot((x + rr(-0.5, 0.5), y + rr(-0.5, 0.5)), (1, 0), (0, 1), w, d, type="filler", zone="fill", nF=ri(2, 3), back=0)
             if lot_ok(lot.poly): LOTS.append(lot)
             y += 5

@@ -14,7 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTDIR = os.path.join(ROOT, "game", "fictmaps")
 
 # 道の種類：band＝道の帯の片側の幅（当たり判定・路面）、h＝道の格（鬼の見え方などに使う値。F1 と同じ尺度）、zone＝沿いの建物の種類（blender/layout.py）
-KIND = {"mid": dict(hw=4.5, h=4.5, zone="mid"), "lane": dict(hw=2.6, h=3, zone="narrow"), "alley": dict(hw=1.4, h=1, zone="alley")}
+KIND = {"mid": dict(hw=4.5, h=4.5, zone="mid"), "lane": dict(hw=2.6, h=3, zone="narrow"), "alley": dict(hw=1.4, h=1, zone="alley"),
+        # v6.26（F3）：アーケード（屋根のある商店街。歩くだけの石畳、幅 7m）と、アーケードと裏路地を結ぶ抜け道（幅 2.4m）
+        "arcade": dict(hw=3.5, h=4.5, zone="arcade"), "passage": dict(hw=1.2, h=1, zone="alley")}
 
 DESIGNS = {
     # F2「路地の住宅街」：約 250m 四方。南の商店の通り1本、細い通り（車1台分）7本、路地（人だけ）10本。交差点の間隔は 30〜60m
@@ -50,6 +52,48 @@ DESIGNS = {
         oniTune=None,   # このマップだけの鬼の設定（自動プレイで決める）
         lv=["n", "ふつう"],
     ),
+    # F3「商店街とアーケードと裏路地」：約 300m×220m。東西に長いアーケード（約250m。遠くまで見通せて危ない）、並行する南北の裏路地、
+    # アーケードと裏路地を 20〜35m ごとに結ぶ抜け道（2本は行き止まり）、外側の細い通り。名前はすべて架空
+    "f3": dict(
+        title="商店街とアーケード", extent=(150, 110), arcade_name="宵宮商店街",
+        names=["", "宵宮商店街", "桐ノ木通", "楓通", "雀町通", "燕町通", "柳通", "榎通", "北裏小路", "南裏小路",
+               "鼠ノ抜け", "猫ノ抜け", "兎ノ抜け", "狸ノ抜け", "狐ノ抜け", "鶴ノ抜け", "亀ノ抜け", "鷺ノ抜け", "鴨ノ抜け",
+               "糸巻ノ図子", "風鈴ノ図子", "竹籠ノ図子", "団扇ノ図子"],
+        paths=[
+            (1, "arcade", [(-125, 0), (125, 0)]),
+            (2, "lane", [(-125, -110), (-125, 110)]),
+            (3, "lane", [(125, -110), (125, 110)]),
+            (4, "lane", [(-150, 85), (150, 85)]),
+            (5, "lane", [(-150, -85), (150, -85)]),
+            (6, "lane", [(-35, -85), (-35, 85)]),
+            (7, "lane", [(45, -85), (45, 85)]),
+            (8, "alley", [(-125, 30), (-80, 32), (-35, 29), (5, 31), (45, 29), (85, 32), (125, 30)]),
+            (9, "alley", [(-125, -30), (-80, -32), (-35, -29), (5, -31), (45, -29), (85, -32), (125, -30)]),
+            # 抜け道（北）
+            (10, "passage", [(-100, 0), (-100, 31.1)]),
+            (11, "passage", [(-60, 0), (-60, 30.9)]),
+            (12, "passage", [(-5, 0), (-5, 18)]),            # 行き止まり
+            (13, "passage", [(70, 0), (70, 30.9)]),
+            (14, "passage", [(100, 0), (100, 31.2)]),
+            # 抜け道（南）
+            (15, "passage", [(-80, 0), (-80, -32)]),
+            (16, "passage", [(-15, 0), (-15, -30)]),
+            (17, "passage", [(20, 0), (20, -18)]),           # 行き止まり
+            (18, "passage", [(85, 0), (85, -32)]),
+            # 裏路地から外の通りへ
+            (19, "alley", [(-80, 32), (-80, 62)]),            # 行き止まり
+            (20, "alley", [(20, 30.25), (20, 85)]),
+            (21, "alley", [(-60, -30.7), (-60, -85)]),
+            (22, "alley", [(100, 85), (100, 103)]),           # 行き止まり（奥にゴール）
+        ],
+        goal=dict(name="笹鳴湯", node=(100, 103), front=(0, -1), w=16, d=13),
+        scale=(1.2, 1.0),   # 東西だけ 1.2 倍（アーケード約 300m。スタートからゴールまで 400m 以上にし、スタートの背後に鬼を置けるように）
+        # コース（拡大後の座標）：スタートは南裏小路の西の入口（桐ノ木通との交差点。北 30m がアーケードの西の門）、鬼は燕町通の西（道のりで約85m）。
+        # アーケードの西の門の前からだと最短 372m（3条件は満たす）だったので、400m 以上になるこちらにした（search の結果）
+        course=dict(start=(-150, -30), oni=(-180, -85)),
+        oniTune=None,
+        lv=["n", "ふつう"],
+    ),
 }
 
 def seg_inter(p, q, r, s):
@@ -66,8 +110,8 @@ def proj(p, a, b):
     return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), t
 
 def make(name):
-    D = DESIGNS[name]; k = D.get("scale", 1.0)
-    paths = [[nm, kind, [(float(p[0]) * k, float(p[1]) * k) for p in pts]] for nm, kind, pts in D["paths"]]
+    D = DESIGNS[name]; k = D.get("scale", 1.0); kx, ky = (k, k) if not isinstance(k, (list, tuple)) else k   # v6.26：縦横で別の倍率も
+    paths = [[nm, kind, [(float(p[0]) * kx, float(p[1]) * ky) for p in pts]] for nm, kind, pts in D["paths"]]
     # 1) 端の点が別の道の線分の 2m 以内なら、その上へ寄せる
     for i, P in enumerate(paths):
         for end in (0, -1):
@@ -100,12 +144,14 @@ def make(name):
                 if math.dist(new[e], (x, y)) < 0.05: new[e] = (x, y)
         ded = [new[0]] + [q for p, q in zip(new, new[1:]) if math.dist(p, q) > 0.05]
         out.append(dict(nm=nm, kind=kind, h=KIND[kind]["h"], hw=KIND[kind]["hw"], zone=KIND[kind]["zone"], pts=[list(p) for p in ded]))
-    G0 = D["goal"]; gx, gy = round(G0["node"][0] * k, 1), round(G0["node"][1] * k, 1); fx, fy = G0["front"]
+    G0 = D["goal"]; gx, gy = round(G0["node"][0] * kx, 1), round(G0["node"][1] * ky, 1); fx, fy = G0["front"]
     # 敷地：正面（道の側）の左端 A、正面に沿う向き u、奥への向き n（blender/layout.py の mk_lot と同じ）。道の帯の端から 0.6m 奥に正面
     n = (-fx, -fy); u = (n[1], -n[0]); w, d = G0["w"], G0["d"]
     A = (round(gx + n[0] * 0.6 - u[0] * w / 2, 2), round(gy + n[1] * 0.6 - u[1] * w / 2, 2))
     goal = dict(name=G0["name"], node=[gx, gy], lot=dict(A=list(A), u=list(u), n=list(n), w=w, d=d))
-    js = dict(id=name.upper(), title=D["title"], extent=round(D["extent"] * k), names=D["names"], paths=out, goal=goal, course=D["course"], lv=D["lv"])
+    ext = D["extent"]; ext = [round(ext[0] * kx), round(ext[1] * ky)] if isinstance(ext, (list, tuple)) else round(ext * k)
+    js = dict(id=name.upper(), title=D["title"], extent=ext, names=D["names"], paths=out, goal=goal, course=D["course"], lv=D["lv"])
+    if D.get("arcade_name"): js["arcadeName"] = D["arcade_name"]
     if D.get("oniTune"): js["oniTune"] = D["oniTune"]
     os.makedirs(OUTDIR, exist_ok=True)
     json.dump(js, open(os.path.join(OUTDIR, name + ".json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

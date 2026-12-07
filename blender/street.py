@@ -499,8 +499,8 @@ def streets_map(C, lay, js):
     import random as _r
     from layout import PATHS, EDGES, band_out
     G = GroundP(); C.ground = G; C.RHO["ground"] = 1.0
-    E = js["extent"] + 8
-    rect(C, G, -E, -E, E, E, 0.0, MI["conc"], (0.55, 0.55, 0.53), 0.9, "ground", step=100)
+    ex = js["extent"]; EX, EY = (ex[0] + 8, ex[1] + 8) if isinstance(ex, list) else (ex + 8, ex + 8)   # v6.26：縦横で別の広さも
+    rect(C, G, -EX, -EY, EX, EY, 0.0, MI["conc"], (0.55, 0.55, 0.53), 0.9, "ground", step=100)
     # 塀（道に面した空き地の前）
     for P in PATHS:
         if P["kind"] in ("lane", "alley", "mid"):
@@ -512,7 +512,8 @@ def streets_map(C, lay, js):
         for i, q in enumerate(P["pts"]):
             k = (round(q[0], 1), round(q[1], 1)); hw_at[k] = max(hw_at.get(k, 0), P["hw"]); deg[k] = deg.get(k, 0) + (1 if i in (0, len(P["pts"]) - 1) else 2)
     def look(kind):
-        if kind == "alley": return MI["conc"], (0.78, 0.76, 0.72), 0.9, "hi", 0.02
+        if kind in ("alley", "passage"): return MI["conc"], (0.78, 0.76, 0.72), 0.9, "hi", 0.02
+        if kind == "arcade": return MI["paver"], (0.9, 0.87, 0.82), 0.6, "road", 0.01   # v6.26：アーケードの床は石畳
         return MI["asph"], (0.77, 0.77, 0.78), 0.8, "road", 0.01
     # 路面：区間ごとに、交差点・折れ目の手前で切った長方形（20m ごとの chart）。切ったところは丸い路面で埋める（少し低く敷いて下に隠す）
     joints = {}; arms = {}
@@ -538,7 +539,7 @@ def streets_map(C, lay, js):
                 a = (x1 + ux * ta, y1 + uy * ta); b = (x1 + ux * tb, y1 + uy * tb)
                 poly = [(a[0] + nx * hw, a[1] + ny * hw), (a[0] - nx * hw, a[1] - ny * hw), (b[0] - nx * hw, b[1] - ny * hw), (b[0] + nx * hw, b[1] + ny * hw)]
                 V = _ccw([(p[0], p[1], z) for p in poly]); par = C.own(V, mat, tint, age, rho); G.add_poly(poly, par, z)
-            if P["kind"] == "alley":   # 路地の真ん中の排水の溝
+            if P["kind"] in ("alley", "passage"):   # 路地の真ん中の排水の溝
                 line(C, G, (x1 + ux * ca, y1 + uy * ca), (x2 - ux * cb, y2 - uy * cb), 0.2, 0.004, tint=(0.62, 0.6, 0.57), mat=MI["conc"], seg=10.0, age=0.9)
     # 交差点・折れ目の路面：集まる道の切り口の角を結んだ凸の多角形（道の路面と重ならない。同じ高さ）
     def hull(P):
@@ -562,7 +563,7 @@ def streets_map(C, lay, js):
     def near_joint(x, y, r): return any(math.hypot(x - k[0], y - k[1]) < r + v[0] for k, v in joints.items())
     # 細い通り・商店の通り：両端の白線と側溝のふた、マンホール、補修跡
     for P in PATHS:
-        if P["kind"] == "alley": continue
+        if P["kind"] in ("alley", "passage", "arcade"): continue
         pts = P["pts"]; hw = P["hw"]
         for i in range(len(pts) - 1):
             (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux
@@ -601,7 +602,7 @@ def streets_map(C, lay, js):
     # 電柱と電線（細い通り・商店の通り。約 25m おきに左右交互、交差点の中は避ける）
     ads = ["歯科 こもれび →", "整骨院 ささなみ", "質 狐屋 ←", "書道教室 すずり", "鍼灸 ゆうなぎ", "司法書士 楠", "美容室 まどろみ →", "そろばん塾 たまゆら"]
     for P in PATHS:
-        if P["kind"] == "alley": continue
+        if P["kind"] in ("alley", "passage", "arcade"): continue
         pts = P["pts"]; hw = P["hw"]; row = []
         for i in range(len(pts) - 1):
             (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux
@@ -618,7 +619,7 @@ def streets_map(C, lay, js):
             catenary(C, (p["x"], p["y"], 7.4), (tx, ty, C.rr(4.8, 6.5)), 0.3, 8)
     # 路地：軒から軒への電線
     for P in PATHS:
-        if P["kind"] != "alley": continue
+        if P["kind"] not in ("alley", "passage"): continue
         pts = P["pts"]
         for i in range(len(pts) - 1):
             (x1, y1), (x2, y2) = pts[i], pts[i + 1]; L = math.hypot(x2 - x1, y2 - y1); ux, uy = (x2 - x1) / L, (y2 - y1) / L; nx, ny = -uy, ux; t = 4.0
@@ -645,8 +646,98 @@ def streets_map(C, lay, js):
         mirror(C, x, y, (-sx * 0.7, -sy * 0.7))
     for x, y, al, N in spots(("lane", "mid"), 90, 0.4)[:8]: vending(C, (x, y), N)
     for x, y, al, N in spots(("lane",), 120, 0.5)[:6]: trash(C, x, y, math.atan2(al[1], al[0]))
+    for P in PATHS:
+        if P["kind"] == "arcade": arcade(C, G, P, PATHS, js, joints, hw_at)
     for x, y, al, N in spots(("lane", "alley", "mid"), 40, 0.45)[:24]:
         for k in range(C.ri(1, 3)): bike(C, (x + al[0] * k * 0.6, y + al[1] * k * 0.6), math.atan2(N[1], N[0]) + C.rr(-0.15, 0.15))
     for x, y, al, N in spots(("lane", "alley"), 30, 0.25)[:40]: pots(C, x, y, al, C.ri(2, 5))
     for x, y, al, N in spots(("lane", "mid"), 60, 0.5)[:8]: scooter(C, (x, y), math.atan2(al[1], al[0]) + C.rr(-0.1, 0.1))
     for x, y, al, N in spots(("mid",), 40, 1.1)[:4]: car(C, (x, y), math.atan2(al[1], al[0]) + (math.pi if C.chance(0.5) else 0.0), 0.01)
+
+
+# ---------- v6.26：アーケード（F3）。区間（ほかの細い通りと交わる所で切る）ごとに柱・屋根（明かり取りのすき間つき）・梁・門・吊り看板・のぼり ----------
+SHOPS_A = ["鈴木青果", "まるや", "呉服 ふじ乃", "金物 カネヨ", "珈琲 宵待", "たい焼 ひよこ", "本 よみかき", "茶舗 若竹", "履物 こま", "時計 カチコチ",
+           "惣菜 ことこと", "パン 小麦堂", "古着 ひだまり", "文具 えんぴつ", "薬 あおば", "麺処 すすき", "団子 みたらし", "雑貨 ちりん", "魚 うおはち", "花 なでしこ",
+           "肉 まるかく", "豆腐 しろたえ", "漬物 ぬかや", "せんべい いぶき", "おもちゃ からくり", "傘 あまおと", "眼鏡 まなざし", "写真館 ひかり", "床屋 くるくる", "質 ふくろう"]
+def arcade(C, G, P, PATHS, js, joints, hw_at):
+    pts = P["pts"]; hw = P["hw"]; name = js.get("arcadeName", "商店街")
+    A0, B0 = pts[0], pts[-1]; L = math.hypot(B0[0] - A0[0], B0[1] - A0[1]); ux, uy = (B0[0] - A0[0]) / L, (B0[1] - A0[1]) / L; nx, ny = -uy, ux
+    # 細い通り（車の通る道）と交わる所で区間を切る
+    cuts = [0.0]
+    for q in pts[1:-1]:
+        k = (round(q[0], 1), round(q[1], 1))
+        if any(Q["kind"] in ("lane", "mid") and any((round(v[0], 1), round(v[1], 1)) == k for v in Q["pts"]) for Q in PATHS if Q is not P):
+            cuts.append(math.hypot(q[0] - A0[0], q[1] - A0[1]))
+    cuts.append(L); M = MI["metal"]; steel = (0.62, 0.64, 0.66); zr0, zr1 = 8.2, 9.4; half = hw + 0.6
+    at = lambda t, o, z: (A0[0] + ux * t + nx * o, A0[1] + uy * t + ny * o, z)
+    for a, b in zip(cuts, cuts[1:]):
+        lane_w = 2.6 + 1.2
+        ta = a + (lane_w if a > 0 else 2.6 + 1.2); tb = b - lane_w   # 交差点（と両端の細い通り）の上には屋根を掛けない
+        if tb - ta < 10: continue
+        nseg = max(1, round((tb - ta) / 6.0)); step = (tb - ta) / nseg
+        # 柱（両側、6m おき）と、柱の頭をつなぐ梁
+        for i in range(nseg + 1):
+            t = ta + step * i
+            for sd in (1, -1):
+                p0 = at(t, sd * (hw - 0.15), 0.0); C.gbegin(0.0); C.cyl(p0, (p0[0], p0[1], zr0), 0.11, 10, M, steel, 0.4); C.gend("hi")
+            C.gbegin(math.atan2(ny, nx)); C.beam(at(t, -half, zr0), at(t, 0, zr1), 0.12, M, steel); C.beam(at(t, 0, zr1), at(t, half, zr0), 0.12, M, steel); C.gend("hi")
+        C.gbegin(math.atan2(uy, ux))
+        for sd in (1, -1): C.beam(at(ta, sd * (hw - 0.15), zr0), at(tb, sd * (hw - 0.15), zr0), 0.1, M, steel)
+        C.beam(at(ta, 0, zr1), at(tb, 0, zr1), 0.1, M, steel)
+        C.gend("hi")
+        # 屋根：両側の斜めの板（下向きの面。下から見える側を焼く）。棟の両側 0.9m は明かり取りのすき間（1区画おきに 4m）
+        for i in range(nseg):
+            t0, t1 = ta + step * i, ta + step * (i + 1); sky = (i % 2 == 0)
+            for sd in (1, -1):
+                o_in = 0.9 if sky else 0.0
+                z_in = zr1 - (zr1 - zr0) * o_in / half
+                if sky:   # 明かり取りの区画：棟の近くは開けて、その外を板にする（区画の両端 1m も板）
+                    for (s0, s1, oi) in ((t0, t0 + 1.0, 0.0), (t1 - 1.0, t1, 0.0), (t0 + 1.0, t1 - 1.0, o_in)):
+                        zi = zr1 - (zr1 - zr0) * oi / half
+                        V = [at(s0, sd * oi, zi), at(s1, sd * oi, zi), at(s1, sd * half, zr0), at(s0, sd * half, zr0)]
+                        _roof(C, V)
+                else:
+                    V = [at(t0, 0.0, zr1), at(t1, 0.0, zr1), at(t1, sd * half, zr0), at(t0, sd * half, zr0)]; _roof(C, V)
+        # 吊り看板（8m おき、左右交互。アーケードの向きに向けて両面）
+        t = ta + 3.0; k = 0
+        while t < tb - 2:
+            sd = 1 if k % 2 else -1; o = sd * (hw - 1.0); txt = C.pick(SHOPS_A); col = C.pick([(0.92, 0.9, 0.84), (0.75, 0.12, 0.1), (0.12, 0.25, 0.5), (0.95, 0.82, 0.3), (0.2, 0.42, 0.28)])
+            fg = (0.1, 0.1, 0.1) if sum(col) > 1.8 else (0.97, 0.96, 0.92)
+            sid = C.sign(256, 96, "board", text=txt, bg=col, fg=fg)
+            w2 = 0.75; z0, z1 = 4.3, 4.85
+            for face in (1, -1):
+                c = at(t + face * 0.02, o, 0)
+                V = [(c[0] - nx * w2, c[1] - ny * w2, z0), (c[0] + nx * w2, c[1] + ny * w2, z0), (c[0] + nx * w2, c[1] + ny * w2, z1), (c[0] - nx * w2, c[1] - ny * w2, z1)]
+                C.signquad(sid, V, facing=(ux * face, uy * face, 0.0))   # t+0.02 の面は +u（東）向き、t-0.02 の面は -u 向き
+            C.gbegin(math.atan2(uy, ux)); c = at(t, o, 0)
+            for s2 in (-0.6, 0.6): C.beam((c[0] + nx * s2, c[1] + ny * s2, z1), (c[0] + nx * s2, c[1] + ny * s2, zr0 - 0.1), 0.02, M, (0.3, 0.3, 0.3))
+            C.gend("hi")
+            t += C.rr(7, 9); k += 1
+        # 門（区間の両端）：2本の柱と梁、商店街の名前の板（外向きと内向き）
+        for tg, out in ((ta - 0.4, -1), (tb + 0.4, 1)):
+            C.gbegin(math.atan2(ny, nx))
+            for sd in (1, -1):
+                p0 = at(tg, sd * (hw + 0.1), 0.0); C.box((p0[0], p0[1], 0.0), math.atan2(uy, ux), 0.5, 0.5, zr1 + 0.6, M, (0.55, 0.2, 0.16), 0.4)
+            C.box(at(tg, 0.0, zr1 + 0.2)[:2] + (zr1 + 0.2,), math.atan2(uy, ux), 0.4, 2 * hw + 1.4, 0.4, M, (0.55, 0.2, 0.16), 0.4)
+            C.gend("hi")
+            sid = C.sign(768, 160, "board", text=name, bg=(0.12, 0.1, 0.09), fg=(0.98, 0.86, 0.45))
+            for face in (1, -1):
+                c = at(tg + face * 0.25, 0.0, 0)
+                V = [(c[0] - nx * hw, c[1] - ny * hw, zr0 - 1.6), (c[0] + nx * hw, c[1] + ny * hw, zr0 - 1.6), (c[0] + nx * hw, c[1] + ny * hw, zr0 - 0.1), (c[0] - nx * hw, c[1] - ny * hw, zr0 - 0.1)]
+                C.signquad(sid, V, facing=(ux * face, uy * face, 0.0))
+        # のぼり・店先の台・自転車（店の前、帯の端から 0.6m）
+        t = ta + 2.0
+        while t < tb - 2:
+            sd = C.pick((1, -1)); p = at(t, sd * (hw - 0.6), 0); r = C.R.random()
+            from buildings import nobori, aboard, crates
+            if r < 0.3: nobori(C, (p[0], p[1]), (ux, uy), C.pick(["大売出し", "営業中", "焼きたて", "ランチ", "甘味処", "テイクアウト", "やきとり"]))
+            elif r < 0.55: aboard(C, (p[0], p[1]), (-nx * sd, -ny * sd), C.pick(["food", "retail", "svc"]))
+            elif r < 0.75: crates(C, (p[0], p[1]), math.atan2(uy, ux))
+            elif r < 0.85: bike(C, (p[0], p[1]), math.atan2(ny * sd, nx * sd) + C.rr(-0.2, 0.2))
+            t += C.rr(3.5, 7)
+
+def _roof(C, V):
+    """アーケードの屋根の板：下向きの面（下から見える側を焼く）"""
+    up = (V[1][0] - V[0][0]) * (V[2][1] - V[0][1]) - (V[1][1] - V[0][1]) * (V[2][0] - V[0][0])
+    if up > 0: V = V[::-1]
+    C.own(V, MI["corr"], (0.8, 0.8, 0.78), 0.6, "lo")
